@@ -1,6 +1,6 @@
 @font-face{font-family:Londrina;src:url(londrina.woff2) format("woff2");font-weight:900;font-display:swap}
 @font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
-:root{color-scheme:light;--prato:#e3efd3;--carta:#fbfdf6;--ink:#12331f;--tenue:#41604b;--cielo:#9fd3ee;--pino:#1c5631;--fuoco:#c23a1c;--sole:#f5c12e;--verde:#1c7a45;--rosso:#b3261a;--cucito:2px dashed #12331f55}
+:root{color-scheme:light;--g:16px;--prato:#e3efd3;--carta:#fbfdf6;--ink:#12331f;--tenue:#41604b;--cielo:#9fd3ee;--pino:#1c5631;--fuoco:#c23a1c;--sole:#f5c12e;--verde:#1c7a45;--rosso:#b3261a;--cucito:2px dashed #12331f55}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--prato);-webkit-text-size-adjust:100%}
 body{margin:0;color:var(--ink);font:400 16px/1.45 Archivo,"Arial Narrow",Arial,sans-serif;overflow-wrap:break-word;overflow-x:clip}
@@ -34,20 +34,20 @@ label input:not([type=checkbox]),label select,label textarea{margin-top:4px;font
 .fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
 .attesa{padding:38vh 0;text-align:center;font-size:20px}
 /* testata: una striscia di cucitura */
-.testata{background:var(--pino);color:#fff;margin:0 -16px;padding:10px 16px 12px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:5px solid var(--sole)}
+.testata{background:var(--pino);color:#fff;margin:0 calc(-1*var(--g));padding:10px var(--g) 12px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:5px solid var(--sole)}
 .testata .g{font-size:27px;font-weight:900}
-.testata button{padding:0;border:0;background:none;text-align:left}
+.testata button{display:flex;align-items:center;gap:10px;padding:0;border:0;background:none;text-align:left}
 .stato{font-size:13px;text-align:right;line-height:1.3}
 .stato b{color:var(--sole)}
 /* scena del campo */
-.prima,.copertina{margin:0 -16px;background:var(--cielo);overflow:hidden}
-.prima>div,.copertina>div{padding:22px 16px 0}
+.prima,.copertina{margin:0 calc(-1*var(--g));background:var(--cielo);overflow:hidden}
+.prima>div,.copertina>div{padding:22px var(--g) 0}
 .prima h1{font-size:clamp(42px,13vw,70px);line-height:.94;margin-bottom:12px}
 .prima p{display:flex;align-items:center;gap:10px;font-weight:600}
 .prima small{color:inherit;display:block;margin-top:6px}
 .scena{width:100%;height:auto;margin-top:6px}
 .notte{--cielo:#15324a;color:#fff}
-.copertina h1{font-size:clamp(70px,22vw,128px);line-height:.84;padding-top:22px}
+.copertina h1{line-height:0}
 .copertina p{font-size:19px;margin-top:14px;max-width:26ch;font-weight:550}
 .fiamma{animation:fiamma 1.600s ease-in-out infinite alternate;transform-origin:0 2px}
 @keyframes fiamma{to{transform:scale(1.080,.9)}}
@@ -58,11 +58,11 @@ label input:not([type=checkbox]),label select,label textarea{margin-top:4px;font
 .elenco button{flex:none}
 .class .t{font-size:30px}
 .class .pos{width:20px;font-size:22px}
-.class .capolista{background:var(--sole);margin:0 -16px;padding:12px 16px;border:0}
+.class .capolista{background:var(--sole);margin:0 calc(-1*var(--g));padding:12px var(--g);border:0}
 .class .capolista b{font:900 28px/1 Londrina,sans-serif}
 .class .capolista .t{font-size:46px}
 .class .capolista small{color:var(--ink)}
-.class .io:not(.capolista){background:#cfe3b8;margin:0 -16px;padding-inline:16px}
+.class .io:not(.capolista){background:#cfe3b8;margin:0 calc(-1*var(--g));padding-inline:var(--g)}
 .voci span{flex:none}.voci b{flex:1;text-align:right}
 .x{text-decoration:line-through;opacity:.65}
 button.r{display:flex;width:100%;border:0;background:none;text-align:left;padding:0;align-items:center;gap:12px;font-weight:400}
@@ -76,9 +76,9 @@ button.r{display:flex;width:100%;border:0;background:none;text-align:left;paddin
 .scelte [aria-pressed=true]{background:var(--pino);border-color:var(--pino);color:#fff}
 .regole button{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;align-items:center;border:0;border-bottom:var(--cucito);border-radius:0;background:none;padding:8px 0;font-weight:600;min-height:62px}
 .regole small{display:block;font-weight:400}
-.fissa{position:sticky;top:0;background:var(--sole);margin:0 -16px;padding:12px 16px;z-index:2;font-weight:700}
+.fissa{position:sticky;top:0;background:var(--sole);margin:0 calc(-1*var(--g));padding:12px var(--g);z-index:2;font-weight:700}
 /* asta: intorno al fuoco */
-.lotto{background:#15324a;color:#fff;margin:0 -16px;padding:26px 16px 24px;border-bottom:5px solid var(--fuoco)}
+.lotto{background:#15324a;color:#fff;margin:0 calc(-1*var(--g));padding:26px var(--g) 24px;border-bottom:5px solid var(--fuoco)}
 .lotto h1{font-size:clamp(56px,18vw,96px);line-height:.9}
 .lotto .prezzo{font-size:28px;margin:10px 0 4px;display:flex;align-items:center;gap:10px}
 .lotto small{color:#cfe0ea}
@@ -99,6 +99,33 @@ dialog::backdrop{background:#12331fb0}
 dialog p{margin:8px 0 4px}
 .nota{background:var(--carta);border:var(--cucito);border-radius:10px;padding:12px 14px;margin:14px 0}
 .nota.male{border:2px solid var(--rosso)}
-@media(min-width:640px){.prima,.copertina,.lotto{margin:0 -16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .lotto+*{margin-top:18px}
+/* PC e tablet in orizzontale */
+@media(hover:hover){button:not(:disabled):hover{box-shadow:inset 0 0 0 99px #12331f14}button.r:hover,button.filo:hover{box-shadow:none;text-decoration-thickness:2px}nav button:not([aria-current]):hover{box-shadow:inset 0 0 0 99px #ffffff1c}}
+@media(min-width:900px){
+:root{--g:40px}
+#app{max-width:none;padding:0 var(--g) 72px}
+.gioco #app{margin-left:208px}
+.testata{padding-block:14px}.testata .g{font-size:32px}.stato{font-size:14px}
+nav{inset:0 auto 0 0;width:208px;padding:92px 0 0}
+nav div{flex-direction:column}
+nav button{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:14px;padding:0 24px;min-height:58px;font-size:17px}
+.col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 56px;max-width:1240px;margin:0 auto;align-items:start}
+.col.una{display:block;max-width:760px}
+.stretta{max-width:760px;margin:0 auto}
+.fermo>section:first-child{position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:0 4px 24px}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 48px;max-width:1240px;margin:0 auto}
+.prima,.copertina{display:grid}
+.prima>*,.copertina>*{grid-area:1/1}
+.scena{align-self:end;margin:0}
+.prima>div,.copertina>div{z-index:1;max-width:48%;padding-block:40px 110px}
+.prima h1{font-size:clamp(48px,5.4vw,84px)}
+.copertina>div{max-width:none;display:flex;align-items:center;gap:36px;padding-bottom:120px}
+.copertina p{font-size:24px;line-height:1.3;margin:0;max-width:18ch}
+.lotto{margin:34px 0 0;border-radius:14px;padding:28px}
+.lotto h1{font-size:clamp(56px,6vw,92px)}
+.fissa{margin:0;padding-inline:16px;border-radius:10px}
+.class .capolista,.class .io:not(.capolista){margin:0;padding-inline:16px;border-radius:10px}
+#avviso{left:auto;right:32px;bottom:28px;width:440px;margin:0}
+}
