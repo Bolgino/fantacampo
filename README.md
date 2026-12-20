@@ -8,7 +8,7 @@ I moduli JavaScript non si aprono con doppio clic su `index.html`: serve un serv
 
     python3 -m http.server 8000
 
-Poi apri `http://localhost:8000`. Senza Firebase tutto resta sul telefono. La modalità prova non tocca mai Firebase.
+Poi apri `http://localhost:8000`. Senza Firebase tutto resta sul telefono.
 
 ## Condividerla tra i telefoni
 

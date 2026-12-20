@@ -1,7 +1,6 @@
 import * as L from './logica.js';
 import { locale, remoto, condivisa, configRotta } from './archivio.js';
-import { scena, fazzolettone, guidone, coloriDi, icona, COLORI } from './disegni.js';
-import { creaProva } from './prova.js';
+import { scena, logo, fazzolettone, guidone, coloriDi, icona, COLORI } from './disegni.js';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -14,7 +13,7 @@ const FREQ = { ogni: 'Vale ogni volta', giorno: 'Solo il primo di ogni giorno', 
 const MERCATO = { asta: 'Asta con crediti', turni: 'Scelta a turno', budget: 'Budget libero' };
 const COLL = ['capi', 'ragazzi', 'regole', 'acquisti', 'eventi', 'formazioni', 'lotto'];
 
-const mem = { get: () => { try { return JSON.parse(localStorage.getItem('fantacampo-lobby')) || []; } catch { return []; } }, set: v => { try { localStorage.setItem('fantacampo-lobby', JSON.stringify(v)); } catch {} } };
+const mem = { get: () => { try { return (JSON.parse(localStorage.getItem('fantacampo-lobby')) || []).filter(x => x.codice !== 'PROVA'); } catch { return []; } }, set: v => { try { localStorage.setItem('fantacampo-lobby', JSON.stringify(v)); } catch {} } };
 let A = null, S = null, stop = [], ui = { vista: 'inizio', sel: [] };
 
 /* ---------- utilità ---------- */
@@ -44,6 +43,9 @@ const faz = (c, l) => fazzolettone(coloriDi(c, S.capi), l);
 // Ogni squadriglia ha sempre lo stesso guidone
 const gui = r => r.sq ? guidone([...new Set(S.ragazzi.map(x => x.sq).filter(Boolean))].sort().indexOf(r.sq)) : '';
 const notte = () => { const h = new Date().getHours(); return S?.lobby?.stato === 'finito' || h >= 21 || h < 6; };
+// Da PC la scena si allarga e le sezioni vanno su due colonne
+const pc = matchMedia('(min-width:900px)'); pc.addEventListener('change', () => disegna());
+const due = (a, b, c = '') => `<div class="col ${c}"><section>${a}</section><section>${b}</section></div>`;
 const oggi = () => L.giornoDi(new Date());
 
 /* ---------- apertura lobby ---------- */
@@ -81,7 +83,7 @@ function ora() {
   const f = app.contains(att) && att.id ? [att.id, att.selectionStart, att.selectionEnd] : null;
   const salto = app.dataset.v !== nome;
   app.innerHTML = S ? (S.lobby ? cornice() : '<p class="attesa">Pianto la tenda…</p>') : inizio();
-  app.dataset.v = nome;
+  app.dataset.v = nome; document.body.classList.toggle('gioco', !!S?.lobby);
   for (const k in tieni) { const e = document.getElementById(k); if (e) { e.dataset.mosso = 1; if (e.type === 'checkbox') e.checked = tieni[k]; else e.value = tieni[k]; } }
   if (f) { const e = document.getElementById(f[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(f[1], f[2]); } catch {} } }
   if (salto) scrollTo(0, 0);
@@ -90,25 +92,23 @@ function ora() {
 function inizio() {
   const mie = mem.get(), cod = new URLSearchParams(location.search).get('l') || '';
   if (ui.entra) return entra();
-  return `<main><div class="copertina ${notte() ? 'notte' : ''}"><div><h1>Fanta<br>campo</h1>
-  <p>Ogni capo compra una squadra di ragazzi. Quello che combinano al campo fa punti.</p></div>${scena([], notte())}</div>
+  return `<main><div class="copertina ${notte() ? 'notte' : ''}"><div><h1 aria-label="Fantacampo">${logo(pc.matches ? 250 : 230, true)}</h1>
+  <p>Ogni capo compra una squadra di ragazzi. Quello che combinano al campo fa punti.</p></div>${scena([], notte(), true, pc.matches)}</div>
   ${configRotta ? '<p class="nota male">Il file firebase-config.js non è leggibile, quindi la condivisione è spenta. Deve contenere solo “export default { … }”, senza import.</p>' : ''}
-  ${mie.length ? `<h2>Le tue lobby</h2><ul class="elenco">${mie.map(m => `<li><button class="r" data-a="apri" data-v="${esc(m.codice)}" data-d="${esc(m.dove)}"><span class="c"><b>${esc(m.nome)}</b><small>${m.codice === 'PROVA' ? 'dati inventati' : 'codice ' + esc(m.codice) + (m.dove === 'locale' ? ', solo su questo telefono' : '')}</small></span><span>Apri</span></button></li>`).join('')}</ul>` : ''}
-  <div class="fila"><button class="blu largo" data-a="prova">Prova con dati inventati</button></div>
+  ${due(`${mie.length ? `<h2>Le tue lobby</h2><ul class="elenco">${mie.map(m => `<li><button class="r" data-a="apri" data-v="${esc(m.codice)}" data-d="${esc(m.dove)}"><span class="c"><b>${esc(m.nome)}</b><small>codice ${esc(m.codice)}${m.dove === 'locale' ? ', solo su questo dispositivo' : ''}</small></span><span>Apri</span></button></li>`).join('')}</ul>` : ''}
   ${condivisa ? `<form data-f="cerca"><h2>Entra in una lobby</h2><label>Codice<input id="cod" name="cod" required maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(cod)}"></label>
-  <p class="tenue">Su iPhone aggiungi prima il sito alla schermata Home ed entra da lì.</p><div class="fila"><button class="pieno">Entra</button></div></form>` : ''}
-  <form data-f="crea"><h2>Crea una lobby</h2>
+  <p class="tenue">Su iPhone aggiungi prima il sito alla schermata Home ed entra da lì.</p><div class="fila"><button class="pieno">Entra</button></div></form>` : ''}`, `<form data-f="crea"><h2>Crea una lobby</h2>
   ${condivisa ? '' : '<p class="nota">La condivisione tra telefoni si attiva collegando Firebase. Per ora la lobby resta su questo telefono.</p>'}
   <label>Nome del campo<input id="cn" name="nome" required maxlength="40" placeholder="Campo estivo 2027"></label>
   <div class="due"><label>Il tuo nome<input id="ct" name="capo" required maxlength="24"></label><label>La tua squadra<input id="cs" name="squadra" required maxlength="28"></label></div>
-  <div class="fila"><button class="pieno">Crea lobby</button></div></form></main>`;
+  <div class="fila"><button class="pieno">Crea lobby</button></div></form>`, mie.length || condivisa ? '' : 'una')}</main>`;
 }
 function entra() {
   const e = ui.entra, ap = e.capi.filter(c => c.aperto);
-  return `<main><div class="copertina"><div><h1>${esc(e.nome)}</h1></div>${scena([], false)}</div>
+  return `<main><div class="copertina"><div><h1>${esc(e.nome)}</h1></div>${scena([], false, true, pc.matches)}</div><div class="stretta">
   ${e.aperta ? `<form data-f="unisci"><h2>Entra con una squadra nuova</h2><div class="due"><label>Il tuo nome<input id="un" name="capo" required maxlength="24"></label><label>La tua squadra<input id="us" name="squadra" required maxlength="28"></label></div><div class="fila"><button class="pieno">Entra nella lobby</button></div></form>` : '<p class="nota">Gli ingressi sono chiusi. Chiedi a chi gestisce la lobby di riaprirli.</p>'}
   ${ap.length ? `<h2>Sei già in squadra?</h2><ul class="elenco">${ap.map(c => `<li>${fazzolettone(coloriDi(c, e.capi))}<span class="c"><b>${esc(c.nome)}</b><small>${esc(c.squadra)}</small></span><button data-a="rientra" data-v="${c.id}">Sono io</button></li>`).join('')}</ul>` : '<p class="tenue">Hai cambiato telefono? Chiedi a chi gestisce di premere “Cambia telefono” accanto al tuo nome.</p>'}
-  <div class="fila"><button data-a="indietro">Indietro</button></div></main>`;
+  <div class="fila"><button data-a="indietro">Indietro</button></div></div></main>`;
 }
 
 function schede() {
@@ -120,8 +120,8 @@ function schede() {
 const VISTE = { lobby, ragazzi, regole, mercato, squadre, prima, segna, diario, impostazioni };
 function cornice() {
   const n = Object.values(S.attesa).reduce((a, b) => a + (b || 0), 0), rete = navigator.onLine;
-  const st = A.tipo === 'locale' ? 'solo su questo telefono' : n ? `<b>${n} da inviare</b>${rete ? '' : '<br>senza rete'}` : rete ? 'tutto inviato' : '<b>senza rete</b>';
-  return `<header class="testata"><button data-a="esci" aria-label="Torna alle lobby"><span class="g">Fantacampo</span></button><div class="stato">${esc(S.lobby.nome)}<br>${st}</div></header>
+  const st = A.tipo === 'locale' ? 'solo su questo dispositivo' : n ? `<b>${n} da inviare</b>${rete ? '' : '<br>senza rete'}` : rete ? 'tutto inviato' : '<b>senza rete</b>';
+  return `<header class="testata"><button data-a="esci" aria-label="Torna alle lobby">${logo(48)}<span class="g">Fantacampo</span></button><div class="stato">${esc(S.lobby.nome)}<br>${st}</div></header>
   <main>${S.attesa.capi !== undefined && !S.capi.some(c => c.id === S.pid) ? '<p class="nota male">Non fai più parte di questa partita: puoi guardare, ma non segnare.</p>' : ''}${VISTE[ui.vista]()}</main>
   <nav aria-label="Sezioni"><div>${schede().map(([k, t]) => `<button data-a="vai" data-v="${k}" ${k === ui.vista || (k === 'lobby' && ui.vista === 'impostazioni') ? 'aria-current="page"' : ''}>${icona(k)}${t}</button>`).join('')}</div></nav>`;
 }
@@ -131,10 +131,10 @@ const selCome = () => admin() && S.capi.length > 1 ? `<label>Agisci per<select i
 function lobby() {
   const l = S.lobby, s = l.set, ad = admin();
   const passo = { preparazione: ['mercato', 'Apri il mercato'], mercato: ['campo', 'Inizia il campo'], campo: ['finito', 'Chiudi il campo'], finito: ['campo', 'Riapri il campo'] }[l.stato];
-  return `${A.tipo === 'condivisa' ? `<h2>Codice per entrare</h2><div class="g codice">${esc(S.codice)}</div><div class="fila"><button data-a="copialink">Copia link di invito</button></div>` : ''}
+  return due(`${A.tipo === 'condivisa' ? `<h2>Codice per entrare</h2><div class="g codice">${esc(S.codice)}</div><div class="fila"><button data-a="copialink">Copia link di invito</button></div>` : ''}
   <h2>Capi in gioco</h2><ul class="elenco">${S.capi.map(c => `<li>${faz(c)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${l.admins[c.id] ? ', gestisce la lobby' : ''}${c.aperto ? ', in attesa di un telefono' : ''}</small></span>${ad ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : c.id === S.pid ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : ''}</li>`).join('')}</ul>
-  ${ad && l.stato !== 'finito' ? `<div class="fila"><button data-a="nuovocapo">Aggiungi un capo a mano</button></div>` : ''}
-  <h2>Regole della partita</h2>
+  ${ad && l.stato !== 'finito' ? `<div class="fila"><button data-a="nuovocapo">Aggiungi un capo a mano</button></div>` : ''}`,
+  `<h2>Regole della partita</h2>
   <ul class="elenco voci"><li><span>Squadre</span><b>${MERCATO[s.mercato]}, ${s.rosa} ragazzi</b></li>
   ${s.mercato !== 'turni' ? `<li><span>Crediti a testa</span><b>${s.crediti}</b></li>` : ''}
   <li><span>Formazione</span><b>${s.formazione ? `${s.titolari} titolari${s.capitano ? ', capitano x2' : ''}, entro le ${esc(s.blocco)}` : 'non si usa'}</b></li>
@@ -142,13 +142,13 @@ function lobby() {
   <li><span>Campo</span><b>${s.inizio ? `dal ${data(s.inizio, { day: 'numeric', month: 'long' })}, ${s.giorni} giorni` : 'date da impostare'}</b></li></ul>
   <div class="fila">${ad ? '<button data-a="vai" data-v="impostazioni">Modifica impostazioni</button>' : ''}${schede().some(x => x[0] === 'ragazzi') ? '' : '<button data-a="vai" data-v="ragazzi">Ragazzi</button>'}${schede().some(x => x[0] === 'regole') ? '' : '<button data-a="vai" data-v="regole">Eventi e punti</button>'}</div>
   ${ad ? `<h2>Avanti</h2><button class="blu largo" data-a="stato" data-v="${passo[0]}">${passo[1]}</button>${l.stato === 'mercato' ? '<div class="fila"><button class="filo" data-a="stato" data-v="preparazione">Torna alla preparazione</button></div>' : ''}` : l.stato === 'preparazione' ? '<p class="nota">Chi gestisce la lobby sta preparando ragazzi ed eventi. Il mercato si apre da solo su questo telefono.</p>' : ''}
-  <div class="fila"><button class="filo" data-a="lascia">${S.codice === 'PROVA' || A.tipo === 'locale' ? 'Elimina da questo telefono' : 'Togli dall’elenco di questo telefono'}</button></div>`;
+  <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Togli dall’elenco di questo dispositivo'}</button></div>`);
 }
 function impostazioni() {
   if (!admin()) return lobby();
   const s = S.lobby.set, st = S.lobby.stato, m = st !== 'preparazione' ? 'disabled' : '', c = ['campo', 'finito'].includes(st) ? 'disabled' : '';
   const op = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
-  return `<form data-f="set"><h2>Impostazioni</h2>
+  return `<form class="stretta" data-f="set"><h2>Impostazioni</h2>
   <label>Nome del campo<input id="s0" name="nome" required maxlength="40" value="${esc(S.lobby.nome)}"></label>
   <div class="due"><label>Primo giorno<input id="s1" name="inizio" type="date" required value="${esc(s.inizio)}" ${c}></label><label>Giorni<input id="s2" name="giorni" type="number" min="1" max="60" required value="${s.giorni}"></label></div>
   <h3>Squadre${m ? ' (bloccate: il mercato è già aperto)' : ''}</h3>
@@ -168,15 +168,13 @@ function impostazioni() {
 const perNome = () => [...S.ragazzi].sort((a, b) => a.nome.localeCompare(b.nome));
 function ragazzi() {
   const ad = admin(), b = S.lobby.set.mercato === 'budget';
-  return `${ad ? `<form data-f="ragazzi"><h2>Aggiungi i ragazzi</h2><label>Uno per riga<small>Solo nome o soprannome. Dopo la virgola la squadriglia${b ? ' e il prezzo' : ''}: Giulia, Volpi${b ? ', 12' : ''}</small><textarea id="rr" name="t" rows="5" required></textarea></label><div class="fila"><button class="pieno">Aggiungi</button></div></form>` : ''}
-  <h2>${S.ragazzi.length} ragazzi</h2>${S.ragazzi.length ? `<ul class="elenco">${perNome().map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${b ? `<span class="num">${r.prezzo} cr</span>` : ''}${ad ? `<button class="filo" data-a="ragazzo" data-v="${r.id}">Modifica</button>` : ''}</li>`).join('')}</ul>` : '<p>Nessun ragazzo inserito.</p>'}`;
+  return due(`${ad ? `<form data-f="ragazzi"><h2>Aggiungi i ragazzi</h2><label>Uno per riga<small>Solo nome o soprannome. Dopo la virgola la squadriglia${b ? ' e il prezzo' : ''}: Giulia, Volpi${b ? ', 12' : ''}</small><textarea id="rr" name="t" rows="5" required></textarea></label><div class="fila"><button class="pieno">Aggiungi</button></div></form>` : ''}`, `<h2>${S.ragazzi.length} ragazzi</h2>${S.ragazzi.length ? `<ul class="elenco">${perNome().map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${b ? `<span class="num">${r.prezzo} cr</span>` : ''}${ad ? `<button class="filo" data-a="ragazzo" data-v="${r.id}">Modifica</button>` : ''}</li>`).join('')}</ul>` : '<p>Nessun ragazzo inserito.</p>'}`, ad ? 'fermo' : 'una');
 }
 const regoleOrd = () => [...S.regole].sort((a, b) => (a.n ?? 999) - (b.n ?? 999));
 function regole() {
   const fissi = ['campo', 'finito'].includes(S.lobby.stato), mod = admin() && !fissi;
-  return `${mod ? `<form data-f="regola"><h2>Aggiungi un evento</h2><label>Giulia…<small>Completa la frase con un verbo</small><input id="g1" name="testo" required maxlength="70" placeholder="si scotta prima di tutti"></label>
-  <div class="due"><label>Punti<input id="g2" name="pt" type="number" step="0.5" min="-50" max="50" required placeholder="-3"></label><label>Quando vale<select id="g3" name="freq">${Object.entries(FREQ).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div><div class="fila"><button class="pieno">Aggiungi</button></div></form>` : `<p class="nota">${fissi ? 'Eventi e punti sono fissi per tutto il campo.' : 'Li decide chi gestisce la lobby prima che il campo inizi.'}</p>`}
-  <h2>${S.regole.length} eventi</h2><div class="regole">${regoleOrd().map(r => `<button ${mod ? `data-a="modregola" data-v="${r.id}"` : 'disabled style="opacity:1"'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`).join('')}</div>`;
+  return due(`${mod ? `<form data-f="regola"><h2>Aggiungi un evento</h2><label>Giulia…<small>Completa la frase con un verbo</small><input id="g1" name="testo" required maxlength="70" placeholder="si scotta prima di tutti"></label>
+  <div class="due"><label>Punti<input id="g2" name="pt" type="number" step="0.5" min="-50" max="50" required placeholder="-3"></label><label>Quando vale<select id="g3" name="freq">${Object.entries(FREQ).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label></div><div class="fila"><button class="pieno">Aggiungi</button></div></form>` : `<p class="nota">${fissi ? 'Eventi e punti sono fissi per tutto il campo.' : 'Li decide chi gestisce la lobby prima che il campo inizi.'}</p>`}`, `<h2>${S.regole.length} eventi</h2><div class="regole">${regoleOrd().map(r => `<button ${mod ? `data-a="modregola" data-v="${r.id}"` : 'disabled style="opacity:1"'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`).join('')}</div>`, mod ? 'fermo' : 'una');
 }
 
 /* --- mercato --- */
@@ -184,21 +182,20 @@ function mercato() {
   const s = S.lobby.set, me = chi(), ad = admin(), n = L.rosaDi(S, me).length, lib = L.liberi(S).sort((a, b) => a.nome.localeCompare(b.nome));
   const riga = (r, btn) => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${btn}</li>`;
   const mio = `<p class="tenue">${esc(capo(me).squadra)}: ${n} ragazzi su ${s.rosa}${s.mercato !== 'turni' ? `, ${L.crediti(S, me)} crediti rimasti` : ''}</p>`;
-  if (s.mercato === 'budget') return `<h2>Componi la squadra</h2>${selCome()}${mio}<ul class="elenco">${perNome().map(r => {
+  if (s.mercato === 'budget') return due(`<h2>Componi la squadra</h2>${selCome()}${mio}`, `<ul class="elenco">${perNome().map(r => {
     const ho = S.acquisti.find(a => a.pid === me && a.r === r.id), no = n >= s.rosa || r.prezzo > L.crediti(S, me);
-    return riga(r, `<span class="num">${r.prezzo} cr</span>${ho ? `<button class="pieno" data-a="vendi" data-v="${ho.id}">Togli</button>` : `<button data-a="compra" data-v="${r.id}" ${no ? 'disabled' : ''}>Compra</button>`}`); }).join('')}</ul>`;
+    return riga(r, `<span class="num">${r.prezzo} cr</span>${ho ? `<button class="pieno" data-a="vendi" data-v="${ho.id}">Togli</button>` : `<button data-a="compra" data-v="${r.id}" ${no ? 'disabled' : ''}>Compra</button>`}`); }).join('')}</ul>`, 'fermo');
   if (s.mercato === 'turni') {
     const t = L.diTurno(S), posso = t && (t === S.pid || ad);
-    return t ? `<div class="lotto"><h1>${esc(capo(t).squadra)}</h1><p class="prezzo g">${faz(capo(t), 48)}${t === S.pid ? 'Tocca a te' : 'Tocca a ' + esc(capo(t).nome)}</p><small>${L.rosaDi(S, t).length} ragazzi su ${s.rosa}</small></div><h2>${lib.length} ragazzi liberi</h2><ul class="elenco">${lib.map(r => riga(r, posso ? `<button data-a="scegli" data-v="${r.id}">Scegli</button>` : '')).join('')}</ul>` : finitoMercato();
+    return t ? due(`<div class="lotto"><h1>${esc(capo(t).squadra)}</h1><p class="prezzo g">${faz(capo(t), 48)}${t === S.pid ? 'Tocca a te' : 'Tocca a ' + esc(capo(t).nome)}</p><small>${L.rosaDi(S, t).length} ragazzi su ${s.rosa}</small></div>`, `<h2>${lib.length} ragazzi liberi</h2><ul class="elenco">${lib.map(r => riga(r, posso ? `<button data-a="scegli" data-v="${r.id}">Scegli</button>` : '')).join('')}</ul>`, 'fermo') : finitoMercato();
   }
   const lo = S.lotto.find(x => x.id === 'corrente'), max = L.offertaMax(S, me);
   if (!lo && (!lib.length || S.capi.every(c => L.rosaDi(S, c.id).length >= s.rosa))) return finitoMercato();
-  return `${lo ? `<div class="lotto"><h1>${esc(rag(lo.r).nome)}</h1><p class="prezzo g">${lo.pid ? `${faz(capo(lo.pid), 48)}${lo.prezzo} crediti, ${esc(capo(lo.pid).squadra)}` : 'Nessuna offerta'}</p><small>${esc(rag(lo.r).sq)}</small>
+  return due(`${lo ? `<div class="lotto"><h1>${esc(rag(lo.r).nome)}</h1><p class="prezzo g">${lo.pid ? `${faz(capo(lo.pid), 48)}${lo.prezzo} crediti, ${esc(capo(lo.pid).squadra)}` : 'Nessuna offerta'}</p><small>${esc(rag(lo.r).sq)}</small>
     <div class="fila">${[1, 5, 10].map(k => `<button class="blu" data-a="rilancia" data-v="${k}" ${lo.prezzo + k > max || lo.pid === me ? 'disabled' : ''}>+${k}</button>`).join('')}</div>
     ${ad ? `<div class="fila"><button data-a="aggiudica" ${lo.pid ? '' : 'disabled'}>Aggiudica</button><button data-a="ritira">Ritira</button></div>` : ''}</div>${selCome()}${mio}<p class="tenue">Puoi arrivare a ${max}: un credito resta da parte per ogni posto ancora vuoto.</p>`
-    : `<h2>${ad ? 'Chi va all’asta?' : 'In attesa del prossimo ragazzo'}</h2>${mio}`}
-  <h3>${lib.length} ragazzi liberi</h3>${ad && !lo ? '<p class="tenue">Se fate l’asta a voce, usa “A mano” per registrare capo e prezzo.</p>' : ''}
-  <ul class="elenco">${lib.map(r => riga(r, ad && !lo ? `<button class="filo" data-a="amano" data-v="${r.id}">A mano</button><button data-a="lotto" data-v="${r.id}">All’asta</button>` : '')).join('')}</ul>`;
+    : `<h2>${ad ? 'Chi va all’asta?' : 'In attesa del prossimo ragazzo'}</h2>${mio}`}`, `<h3>${lib.length} ragazzi liberi</h3>${ad && !lo ? '<p class="tenue">Se fate l’asta a voce, usa “A mano” per registrare capo e prezzo.</p>' : ''}
+  <ul class="elenco">${lib.map(r => riga(r, ad && !lo ? `<button class="filo" data-a="amano" data-v="${r.id}">A mano</button><button data-a="lotto" data-v="${r.id}">All’asta</button>` : '')).join('')}</ul>`, 'fermo');
 }
 const finitoMercato = () => `<h2>Mercato concluso</h2><p>${admin() ? 'Controlla le squadre, poi inizia il campo dalla scheda Lobby.' : 'Le squadre sono fatte. Chi gestisce la lobby darà inizio al campo.'}</p><div class="fila"><button class="pieno" data-a="vai" data-v="squadre">Vedi le squadre</button></div>`;
 
@@ -206,7 +203,7 @@ const finitoMercato = () => `<h2>Mercato concluso</h2><p>${admin() ? 'Controlla 
 function squadre() {
   const s = S.lobby.set, gioco = S.lobby.stato !== 'mercato', cl = L.classifica(S), me = chi();
   const ord = [...cl].sort((a, b) => (b.id === me) - (a.id === me));
-  return `${gioco && s.formazione && S.lobby.stato === 'campo' ? formazione(me) : ''}${ord.map(c => `<div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul>`).join('')}`;
+  return `${gioco && s.formazione && S.lobby.stato === 'campo' ? formazione(me) : ''}<div class="griglia">${ord.map(c => `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
 }
 function formazione(me) {
   const s = S.lobby.set, g = L.giornoAperto(s), rosa = L.rosaDi(S, me);
@@ -226,34 +223,31 @@ function prima() {
   const sq = u ? S.acquisti.filter(a => a.r === u.r).map(a => capo(a.pid).squadra) : [], v = cl.filter(c => c.pos === 1);
   return `<section class="prima ${notte() ? 'notte' : ''}"><div>${fin && v.length ? `<h1>${esc(v.map(c => c.squadra).join(' e '))} ${v.length > 1 ? 'vincono' : 'vince'} il Fantacampo</h1><p>${pti(v[0].tot)} punti in ${S.lobby.set.giorni} giorni di campo.</p>`
     : u ? `<h1>${esc(rag(u.r).nome)} ${esc(u.testo)}</h1><p>${segno(u.pt)}<span>per ${sq.length ? esc(sq.join(', ')) : 'nessuno: è rimasto senza squadra'}</span></p><small>${u.giorno === oggi() ? 'Oggi' : data(u.giorno, { weekday: 'long' })} alle ${oraDi(u.ora)}, segnato da ${esc(capo(u.da).nome)}</small>`
-    : `<h1>Il campo è iniziato</h1><p>Nessuno ha ancora combinato niente.</p>`}</div>${scena([...cl].sort((a, b) => a.id < b.id ? -1 : 1).map(c => ({ tot: c.tot, col: coloriDi(c, S.capi) })), notte(), false)}</section>
-  <h2>Classifica</h2><ol class="elenco class">${cl.map(c => `<li class="${c.pos === 1 ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, c.pos === 1 ? 54 : 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${c.oggi ? `, oggi ${c.oggi > 0 ? '+' : ''}${pti(c.oggi)}` : ''}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
-  <div class="fila"><button data-a="copiaclass">Copia per WhatsApp</button></div>
-  <h2>I ragazzi più in forma</h2><ol class="elenco">${nr.map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${segno(r.tot)}</li>`).join('')}</ol>`;
+    : `<h1>Il campo è iniziato</h1><p>Nessuno ha ancora combinato niente.</p>`}</div>${scena([...cl].sort((a, b) => a.id < b.id ? -1 : 1).map(c => ({ tot: c.tot, col: coloriDi(c, S.capi) })), notte(), false, pc.matches)}</section>
+  ${due(`<h2>Classifica</h2><ol class="elenco class">${cl.map(c => `<li class="${c.pos === 1 ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, c.pos === 1 ? 54 : 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${c.oggi ? `, oggi ${c.oggi > 0 ? '+' : ''}${pti(c.oggi)}` : ''}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
+  <div class="fila"><button data-a="copiaclass">Copia per WhatsApp</button></div>`, `<h2>I ragazzi più in forma</h2><ol class="elenco">${nr.map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${segno(r.tot)}</li>`).join('')}</ol>`)}`;
 }
 const possoSegnare = () => S.lobby.stato === 'campo' && S.capi.some(c => c.id === S.pid) && (admin() || S.lobby.set.segna === 'tutti');
 function segna() {
   if (!possoSegnare()) return `<h2>Segna un evento</h2><p>${S.lobby.stato === 'finito' ? 'Il campo è chiuso.' : 'In questa partita segna solo chi gestisce la lobby.'}</p>`;
   const gg = L.giorniCampo(S.lobby.set).filter(g => g <= oggi()), g = ui.giorno ||= gg.at(-1) || oggi(), fuori = !gg.length;
-  return `<h2>Chi è stato?</h2>${fuori ? '<p class="nota">Il campo non è ancora cominciato secondo le date: quello che segni conta da oggi.</p>' : ''}
+  return due(`<h2>Chi è stato?</h2>${fuori ? '<p class="nota">Il campo non è ancora cominciato secondo le date: quello che segni conta da oggi.</p>' : ''}
   <div class="scelte">${perNome().map(r => `<button data-a="sel" data-v="${r.id}" aria-pressed="${ui.sel.includes(r.id)}">${esc(r.nome)}</button>`).join('')}</div>
-  ${gg.length > 1 ? `<label>Giorno<select id="gg" data-c="giorno">${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Oggi' : data(x)}</option>`).join('')}</select></label>` : ''}
-  <h2>Cosa ha combinato?</h2><div class="fissa">${ui.sel.length ? esc(ui.sel.map(r => rag(r).nome).join(', ')) + '…' : 'Scegli prima uno o più ragazzi'}</div>
-  <div class="regole">${regoleOrd().map(r => `<button data-a="evento" data-v="${r.id}" ${ui.sel.length ? '' : 'disabled'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`).join('')}</div>`;
+  ${gg.length > 1 ? `<label>Giorno<select id="gg" data-c="giorno">${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Oggi' : data(x)}</option>`).join('')}</select></label>` : ''}`, `<h2>Cosa ha combinato?</h2><div class="fissa">${ui.sel.length ? esc(ui.sel.map(r => rag(r).nome).join(', ')) + '…' : 'Scegli prima uno o più ragazzi'}</div>
+  <div class="regole">${regoleOrd().map(r => `<button data-a="evento" data-v="${r.id}" ${ui.sel.length ? '' : 'disabled'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`).join('')}</div>`, 'fermo');
 }
 function diario() {
   const { superati } = L.valuta(S), dop = L.doppioni(S), gg = {};
   [...S.eventi].sort((a, b) => b.ora - a.ora).forEach(e => (gg[e.giorno] ||= []).push(e));
   const k = Object.keys(gg).sort().reverse();
-  return k.length ? k.map(g => `<h2>${g === oggi() ? 'Oggi' : data(g).replace(/^./, x => x.toUpperCase())}</h2><ul class="elenco">${gg[g].map(e => { const r = reg(e.regola), no = e.annullato || superati.has(e.id);
+  return k.length ? `<div class="stretta">${k.map(g => `<h2>${g === oggi() ? 'Oggi' : data(g).replace(/^./, x => x.toUpperCase())}</h2><ul class="elenco">${gg[g].map(e => { const r = reg(e.regola), no = e.annullato || superati.has(e.id);
     const n = e.annullato ? ', annullato' : superati.has(e.id) ? ', non vale: qualcuno è arrivato prima' : dop.has(e.id) ? ', <b class="giu">forse già segnato da un altro capo</b>' : '';
-    return `<li><span class="c"><span class="${no ? 'x' : ''}"><strong>${esc(rag(e.r).nome)}</strong> ${esc(r.testo)}</span><small>${oraDi(e.ora)}, ${esc(capo(e.da).nome)}${n}</small></span>${no ? '' : segno(+r.pt)}${admin() || e.da === S.pid ? `<button class="filo" data-a="annulla" data-v="${e.id}">${e.annullato ? 'Ripristina' : 'Annulla'}</button>` : ''}</li>`; }).join('')}</ul>`).join('') : '<h2>Diario vuoto</h2><p>Gli eventi segnati compaiono qui, giorno per giorno, con il nome di chi li ha segnati.</p>';
+    return `<li><span class="c"><span class="${no ? 'x' : ''}"><strong>${esc(rag(e.r).nome)}</strong> ${esc(r.testo)}</span><small>${oraDi(e.ora)}, ${esc(capo(e.da).nome)}${n}</small></span>${no ? '' : segno(+r.pt)}${admin() || e.da === S.pid ? `<button class="filo" data-a="annulla" data-v="${e.id}">${e.annullato ? 'Ripristina' : 'Annulla'}</button>` : ''}</li>`; }).join('')}</ul>`).join('')}</div>` : '<h2>Diario vuoto</h2><p>Gli eventi segnati compaiono qui, giorno per giorno, con il nome di chi li ha segnati.</p>';
 }
 
 /* ---------- azioni ---------- */
 const copia = async t => { try { await navigator.clipboard.writeText(t); avviso('Copiato.'); } catch { await dialogo(`<label>Copia da qui<textarea rows="6">${esc(t)}</textarea></label>`, 'Fatto'); } };
 const AZ = {
-  async prova() { const a = locale(); if (!await a.leggi('lobby/PROVA')) await creaProva(a); await apri('PROVA', 'locale'); },
   apri: (v, b) => apri(v, b.dataset.d), esci, indietro: esci,
   vai(v) { ui.vista = v; disegna(); },
   async rientra(v) { const e = ui.entra; dimentica(e.codice); await A.scrivi(`lobby/${e.codice}/accessi/${A.uid}`, { pid: v }); await A.scrivi(`lobby/${e.codice}/capi/${v}`, { aperto: false, uid: A.uid }, true); await apri(e.codice, 'condivisa'); },
