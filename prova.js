@@ -15,6 +15,6 @@ export async function creaProva(A) {
   const prezzi = [31, 22, 18, 27, 12, 35, 9, 14, 26, 8, 19, 21, 11, 6, 24, 13];
   for (let i = 0; i < 16; i++) await A.scrivi(`${L}/acquisti/r${i}`, { r: 'r' + i, pid: capi[i % 4][0], prezzo: prezzi[i], ora: i });
   // [ragazzo, evento, giorni fa, minuti fa, capo]
-  const ev = [[1, 4, 2, 90, 'c2'], [5, 11, 2, 80, 'c3'], [0, 1, 2, 70, 'io'], [8, 12, 2, 40, 'io'], [3, 6, 1, 95, 'c4'], [2, 13, 1, 70, 'c2'], [10, 16, 1, 60, 'c3'], [6, 8, 1, 50, 'c4'], [4, 15, 1, 35, 'io'], [7, 14, 1, 20, 'c2'], [12, 4, 0, 50, 'c4'], [1, 0, 0, 34, 'c3'], [9, 10, 0, 22, 'io'], [0, 8, 0, 6, 'c2']];
+  const ev = [[1, 4, 2, 90, 'c2'], [5, 11, 2, 80, 'c3'], [0, 12, 2, 70, 'io'], [8, 15, 2, 40, 'io'], [3, 6, 1, 95, 'c4'], [2, 13, 1, 70, 'c2'], [10, 16, 1, 60, 'c3'], [6, 17, 1, 50, 'c4'], [4, 15, 1, 35, 'io'], [7, 14, 1, 20, 'c2'], [12, 4, 0, 50, 'c4'], [1, 0, 0, 34, 'c3'], [9, 10, 0, 22, 'io'], [2, 11, 0, 14, 'c4'], [0, 8, 0, 6, 'c2']];
   for (let i = 0; i < ev.length; i++) { const [r, e, g, m, da] = ev[i]; await A.scrivi(`${L}/eventi/v${i}`, { r: 'r' + r, regola: 'e' + e, giorno: piuGiorni(oggi, -g), ora: ora - g * 864e5 - m * 6e4, da }); }
 }
