@@ -39,7 +39,7 @@ L'asta con i rilanci e la scelta a turno vanno fatte con la rete. Senza rete si 
 
 ## Dati dei ragazzi
 
-Usa solo nomi o soprannomi. Dopo il campo elimina la lobby: Firestore Database > Dati > `lobby` > il codice > Elimina documento, con le raccolte al suo interno.
+Usa solo nomi o soprannomi. Dopo il campo chi gestisce può cancellare tutto da Lobby > Elimina per tutti. Su Firestore resta solo qualche riferimento tecnico in `accessi`, senza nomi.
 
 ## Se cambi i file
 

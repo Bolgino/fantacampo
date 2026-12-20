@@ -141,8 +141,8 @@ function lobby() {
   <li><span>Segna gli eventi</span><b>${s.segna === 'tutti' ? 'ogni capo' : 'solo chi gestisce'}</b></li>
   <li><span>Campo</span><b>${s.inizio ? `dal ${data(s.inizio, { day: 'numeric', month: 'long' })}, ${s.giorni} giorni` : 'date da impostare'}</b></li></ul>
   <div class="fila">${ad ? '<button data-a="vai" data-v="impostazioni">Modifica impostazioni</button>' : ''}${schede().some(x => x[0] === 'ragazzi') ? '' : '<button data-a="vai" data-v="ragazzi">Ragazzi</button>'}${schede().some(x => x[0] === 'regole') ? '' : '<button data-a="vai" data-v="regole">Eventi e punti</button>'}</div>
-  ${ad ? `<h2>Avanti</h2><button class="blu largo" data-a="stato" data-v="${passo[0]}">${passo[1]}</button>${l.stato === 'mercato' ? '<div class="fila"><button class="filo" data-a="stato" data-v="preparazione">Torna alla preparazione</button></div>' : ''}` : l.stato === 'preparazione' ? '<p class="nota">Chi gestisce la lobby sta preparando ragazzi ed eventi. Il mercato si apre da solo su questo telefono.</p>' : ''}
-  <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Togli dall’elenco di questo dispositivo'}</button></div>`);
+  ${ad ? `<h2>Avanti</h2><button class="blu largo" data-a="stato" data-v="${passo[0]}">${passo[1]}</button>${l.stato === 'mercato' ? '<h3>Hai sbagliato qualcosa?</h3><p class="tenue">Annullando il mercato si cancellano tutti gli acquisti e puoi di nuovo cambiare le regole delle squadre. Ragazzi, capi ed eventi restano.</p><div class="fila"><button data-a="stato" data-v="preparazione">Annulla il mercato</button></div>' : ''}` : l.stato === 'preparazione' ? '<p class="nota">Chi gestisce la lobby sta preparando ragazzi ed eventi. Il mercato si apre da solo su questo telefono.</p>' : ''}
+  <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Nascondi da questo dispositivo'}</button></div>${ad && A.tipo === 'condivisa' ? '<h3>Elimina la lobby</h3><p class="tenue">Cancella la partita per tutti i capi, con ragazzi, squadre ed eventi.</p><div class="fila"><button class="rosso" data-a="elimina">Elimina per tutti</button></div>' : ''}`);
 }
 function impostazioni() {
   if (!admin()) return lobby();
@@ -273,7 +273,7 @@ const AZ = {
       const o = S.capi.map(c => c.id); for (let i = o.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[o[i], o[j]] = [o[j], o[i]]; }
       return scrivi('', { stato: v, ordine: o }, true);
     }
-    if (v === 'preparazione') { if (await dialogo('<h3>Tornare alla preparazione?</h3><p>Gli acquisti fatti finora vengono cancellati.</p>', 'Cancella gli acquisti')) { S.acquisti.forEach(a => togli('acquisti/' + a.id)); S.lotto.forEach(x => togli('lotto/' + x.id)); scrivi('', { stato: v }, true); } return; }
+    if (v === 'preparazione') { if (await dialogo('<h3>Annullare il mercato?</h3><p>Tutte le squadre fatte finora vengono svuotate e si torna alla preparazione.</p>', 'Annulla il mercato')) { S.acquisti.forEach(a => togli('acquisti/' + a.id)); S.lotto.forEach(x => togli('lotto/' + x.id)); scrivi('', { stato: v }, true); } return; }
     if (v === 'campo' && S.lobby.stato === 'mercato') {
       const inc = S.capi.filter(c => L.rosaDi(S, c.id).length < s.rosa);
       if (!await dialogo(`<h3>Iniziare il campo?</h3><p>Squadre, eventi e punti restano fissi fino alla fine.</p>${inc.length ? `<p class="giu">Squadre incomplete: ${esc(inc.map(c => c.squadra).join(', '))}.</p>` : ''}`, 'Inizia il campo')) return;
@@ -282,7 +282,19 @@ const AZ = {
     if (v === 'finito' && !await dialogo('<h3>Chiudere il campo?</h3><p>Aspetta che tutti i telefoni abbiano inviato i loro eventi. Puoi sempre riaprirlo.</p>', 'Chiudi il campo')) return;
     scrivi('', { stato: v }, true);
   },
-  async lascia() { const loc = A.tipo === 'locale', c = S.codice; if (!await dialogo(`<h3>${loc ? 'Eliminare la lobby?' : 'Togliere la lobby dall’elenco?'}</h3><p>${loc ? 'I dati su questo telefono vanno persi.' : 'La partita continua per tutti e puoi riaprirla con il codice.'}</p>`, loc ? 'Elimina' : 'Togli')) return; const a = A; dimentica(c); esci(); if (loc) a.svuota('lobby/' + c); },
+  async lascia() { const loc = A.tipo === 'locale', c = S.codice; if (!await dialogo(`<h3>${loc ? 'Eliminare la lobby?' : 'Nascondere la lobby?'}</h3><p>${loc ? 'I dati su questo telefono vanno persi.' : 'La partita continua per tutti e puoi riaprirla con il codice.'}</p>`, loc ? 'Elimina' : 'Nascondi')) return; const a = A; dimentica(c); esci(); if (loc) a.svuota('lobby/' + c); },
+  async elimina() {
+    if (!navigator.onLine) return errore('Per eliminare la lobby serve la rete.');
+    const d = await dialogo(`<h3>Eliminare per tutti?</h3><p>Ragazzi, squadre, eventi e classifica di “${esc(S.lobby.nome)}” vengono cancellati. Non si può annullare.</p><label>Scrivi il codice ${esc(S.codice)} per confermare<input name="c" required maxlength="6" autocapitalize="characters" autocomplete="off"></label>`, 'Elimina per tutti');
+    if (!d || !S) return; if (d.c.trim().toUpperCase() !== S.codice) return errore('Il codice non corrisponde: la lobby non è stata eliminata.');
+    const a = A, base = P(), capi = [...S.capi], dati = { ...S }, via = (c, ids) => Promise.all(ids.map(i => a.togli(`${base}/${c}/${i}`)));
+    avviso('Elimino la lobby…');
+    // Gli eventi del regolamento si cancellano solo a campo non iniziato, quindi prima si torna alla preparazione
+    if (['campo', 'finito'].includes(S.lobby.stato)) await a.scrivi(base, { stato: 'preparazione', aperta: false }, true);
+    for (const c of ['eventi', 'formazioni', 'acquisti', 'lotto', 'regole', 'ragazzi', 'capi']) await via(c, dati[c].map(x => x.id));
+    await via('accessi', capi.map(c => c.uid).filter(u => u && u !== a.uid));
+    await a.togli(base); // gli altri telefoni escono da soli
+  },
   async ragazzo(v) {
     const r = rag(v), b = S.lobby.set.mercato === 'budget', usato = S.acquisti.some(a => a.r === v) || S.eventi.some(e => e.r === v);
     const d = await dialogo(`<h3>${esc(r.nome)}</h3><label>Nome<input name="nome" required maxlength="24" value="${esc(r.nome)}"></label><label>Squadriglia<input name="sq" maxlength="24" value="${esc(r.sq)}"></label>${b && S.lobby.stato === 'preparazione' ? `<label>Prezzo<input name="prezzo" type="number" min="0" max="9999" required value="${r.prezzo}"></label>` : ''}${usato ? '' : '<label class="riga"><input type="checkbox" name="via">Togli dall’elenco</label>'}`, 'Salva');

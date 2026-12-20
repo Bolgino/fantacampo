@@ -129,3 +129,4 @@ nav button{flex:none;display:flex;align-items:center;justify-content:flex-start;
 .class .capolista,.class .io:not(.capolista){margin:0;padding-inline:16px;border-radius:10px}
 #avviso{left:auto;right:32px;bottom:28px;width:440px;margin:0}
 }
+button.rosso{border-color:var(--rosso);color:var(--rosso)}
