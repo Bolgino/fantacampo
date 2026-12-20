@@ -1,1 +1,47 @@
-# fantacampo
+# Fantacampo
+
+Fantacalcio da campo scout, per i capi. Funziona dal browser, si installa sul telefono e continua a registrare anche senza rete.
+
+## Provarla subito
+
+I moduli JavaScript non si aprono con doppio clic su `index.html`: serve un server.
+
+    python3 -m http.server 8000
+
+Poi apri `http://localhost:8000`. Senza Firebase tutto resta sul telefono.
+
+## Condividerla tra i telefoni
+
+1. Su <https://console.firebase.google.com> crea un progetto nuovo (va bene il piano gratuito).
+2. **Authentication > Metodo di accesso**: attiva **Anonimo**.
+3. **Firestore Database**: crea il database in modalità produzione, in una località europea.
+4. **Firestore > Regole**: sostituisci tutto con il contenuto di `firestore.rules` e pubblica.
+5. **Impostazioni progetto > Le tue app > Web**: registra l'app e copia `apiKey`, `authDomain`, `projectId`, `appId` in `firebase-config.js`.
+6. Carica tutti i file in un repo GitHub e attiva **Settings > Pages**.
+
+I valori in `firebase-config.js` possono stare in un repo pubblico: i dati sono protetti dalle regole del punto 4.
+
+## Prima del campo
+
+1. Crea la lobby, imposta le regole e manda il codice agli altri capi.
+2. Inserisci i ragazzi e sistema eventi e punti. Quando inizia il campo restano fissi.
+3. Apri il mercato, fate le squadre, inizia il campo.
+4. Ogni capo aggiunge il sito alla schermata Home e **lo apre una volta con la rete**. Su iPhone va aggiunto alla Home prima di entrare nella lobby.
+
+L'asta con i rilanci e la scelta a turno vanno fatte con la rete. Senza rete si può fare l'asta a voce: chi gestisce registra tutto con "A mano".
+
+## Senza rete
+
+- Gli eventi restano in coda sul telefono e partono quando torna la rete. In alto si legge quanti ne mancano.
+- Per gli eventi "prima di tutti" vale l'orario in cui sono stati segnati, non quello di invio.
+- Se due capi segnano la stessa cosa entro 30 minuti, il diario lo segnala: uno dei due la annulla.
+- Non cancellare i dati del browser finché ci sono eventi da inviare.
+
+## Dati dei ragazzi
+
+Usa solo nomi o soprannomi. Dopo il campo elimina la lobby: Firestore Database > Dati > `lobby` > il codice > Elimina documento, con le raccolte al suo interno.
+
+## Se cambi i file
+
+In `sw.js` aumenta il numero in `fantacampo-1`, altrimenti i telefoni vedono la versione nuova solo alla seconda apertura.
+Test delle regole di gioco: `npm test` (Node 22).

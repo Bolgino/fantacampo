@@ -1,0 +1,85 @@
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{color-scheme:light;--rosa:#f6c9c4;--rosa2:#efb3ad;--chiaro:#fdeeeb;--ink:#17171c;--tenue:#5a4446;--verde:#0b5e3c;--rosso:#b00f2a;--blu:#1b3a9c}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--rosa);-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:400 16px/1.45 Archivo,"Arial Narrow",Arial,sans-serif;overflow-wrap:break-word}
+#app{max-width:640px;margin:0 auto;padding:0 16px calc(96px + env(safe-area-inset-bottom))}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}
+ol,ul{list-style:none}
+h1,h2,.g{font-weight:850;font-stretch:66%;line-height:.95;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:30px;margin:34px 0 10px}
+h3{font-size:17px;font-weight:750;margin:24px 0 6px}
+small,.tenue{color:var(--tenue);font-size:14px}
+.num{font-variant-numeric:tabular-nums;font-weight:800;font-stretch:80%;white-space:nowrap}
+.su{color:var(--verde)}.giu{color:var(--rosso)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:2px solid var(--ink);background:transparent;padding:8px 16px;font-weight:700;touch-action:manipulation}
+button.pieno{background:var(--ink);color:#fff}
+button.blu{background:var(--blu);border-color:var(--blu);color:#fff}
+button.largo{width:100%;min-height:52px;font-size:18px}
+button.filo{border:0;padding:8px 0;text-decoration:underline;text-underline-offset:3px;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+input,select,textarea{width:100%;min-height:46px;padding:9px 12px;font-size:16px;border:2px solid var(--ink);border-radius:0;background:var(--chiaro)}
+input[type=checkbox]{width:24px;min-height:24px;height:24px;accent-color:var(--blu);flex:none}
+label{display:block;font-weight:650;margin-top:14px}
+label>small{display:block;font-weight:400;margin-bottom:4px}
+label.riga{display:flex;gap:12px;align-items:center;min-height:44px}
+label input:not([type=checkbox]),label select,label textarea{margin-top:4px;font-weight:400}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.attesa{padding:40vh 0;text-align:center}
+/* testata */
+.testata{border-bottom:5px solid var(--ink);padding:14px 0 8px;display:flex;justify-content:space-between;align-items:end;gap:12px}
+.testata .g{font-size:26px}
+.testata button{min-height:44px;padding:0;border:0;text-align:left}
+.stato{font-size:13px;text-align:right;line-height:1.25}
+.stato b{color:var(--rosso)}
+/* prima pagina */
+.prima{padding:22px 0 18px;border-bottom:2px solid var(--ink)}
+.prima h1{font-size:clamp(46px,15vw,86px);line-height:.88;margin-bottom:12px;hyphens:auto}
+.prima .num{font-size:22px}
+/* righe */
+.elenco>li{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 35%,transparent);min-height:52px}
+.elenco .c{flex:1}.elenco .c b,.elenco .c small{display:block}
+.elenco .num{font-size:20px}
+.elenco button{flex:none}
+.class .capolista b{font-size:24px;font-stretch:70%;font-weight:850;line-height:1.05}
+.class .capolista .num.t{font-size:38px}
+.pos{width:26px;font-size:20px}
+.class .io{background:var(--rosa2);margin:0 -16px;padding-inline:16px}
+.voci span{flex:none}.voci b{flex:1;text-align:right}
+.x{text-decoration:line-through;opacity:.6}
+button.r{display:flex;width:100%;border:0;text-align:left;padding:0;align-items:center;gap:12px;font-weight:400}
+/* scelte */
+.scelte{display:flex;flex-wrap:wrap;gap:8px}
+.scelte button{padding:8px 14px}
+.scelte [aria-pressed=true]{background:var(--blu);border-color:var(--blu);color:#fff}
+.regole button{display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;align-items:center;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 35%,transparent);padding:10px 0;font-weight:550;min-height:54px}
+.regole .num{font-size:22px}
+.regole small{display:block;font-weight:400}
+.fissa{position:sticky;top:0;background:var(--rosa);padding:10px 0;border-bottom:2px solid var(--ink);z-index:2;font-weight:650}
+/* asta */
+.lotto{background:var(--ink);color:#fff;margin:18px -16px 0;padding:20px 16px 22px}
+.lotto h1{font-size:clamp(48px,16vw,92px);line-height:.88}
+.lotto .prezzo{font-size:30px;margin:10px 0 2px}
+.lotto small{color:#e9c5c1}
+.lotto button{border-color:#fff}
+.lotto button.blu{background:var(--rosa);border-color:var(--rosa);color:var(--ink);flex:1;font-size:20px}
+.codice{font-size:clamp(54px,19vw,104px);letter-spacing:.02em;line-height:1;margin:8px 0}
+nav{position:fixed;inset:auto 0 0;background:var(--ink);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav div{max-width:640px;margin:auto;display:flex}
+nav button{flex:1;border:0;border-top:4px solid transparent;color:#fff;min-height:58px;padding:6px 2px;font-size:15px;font-stretch:85%}
+nav button[aria-current=page]{border-color:var(--rosa);color:var(--rosa)}
+nav :focus-visible{outline-color:#fff;outline-offset:-4px}
+#avviso{position:fixed;left:16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:608px;margin:auto;z-index:9;display:none;background:var(--blu);color:#fff;padding:8px 8px 8px 16px;align-items:center;justify-content:space-between;gap:12px;font-weight:600;min-height:52px}
+#avviso.on{display:flex}#avviso.male{background:var(--rosso)}
+#avviso button{border-color:#fff;flex:none}
+dialog{border:3px solid var(--ink);background:var(--chiaro);color:inherit;padding:20px;width:min(92vw,440px)}
+dialog::backdrop{background:#17171c99}
+dialog p{margin:8px 0 4px}
+.inizio h1{font-size:clamp(64px,21vw,132px);line-height:.82;padding:34px 0 16px;border-bottom:6px solid var(--ink);margin-bottom:16px}
+.inizio>p{font-size:19px;margin-bottom:22px}
+.inizio form{border-top:2px solid var(--ink);margin-top:24px;padding-top:4px}
+.nota{background:var(--chiaro);padding:12px 14px;margin:14px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

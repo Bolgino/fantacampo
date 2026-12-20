@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /lobby/{l} {
+      function dentro() { return request.auth != null && exists(/databases/$(database)/documents/lobby/$(l)/accessi/$(request.auth.uid)); }
+      function io() { return get(/databases/$(database)/documents/lobby/$(l)/accessi/$(request.auth.uid)).data.pid; }
+      function lob() { return get(/databases/$(database)/documents/lobby/$(l)).data; }
+      function admin() { return dentro() && lob().admins.get(io(), false) == true; }
+
+      // La lobby si apre solo conoscendone il codice: nessuno può elencarle.
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.admins.get(request.auth.uid, false) == true;
+      allow update, delete: if admin();
+
+      // Collega il telefono (uid) a un capo (pid)
+      match /accessi/{u} {
+        allow get: if request.auth != null && request.auth.uid == u;
+        allow create, update: if request.auth != null && request.auth.uid == u && (
+          (request.resource.data.pid == u && lob().aperta == true) ||
+          (request.resource.data.pid == u && lob().admins.get(u, false) == true) ||
+          get(/databases/$(database)/documents/lobby/$(l)/capi/$(request.resource.data.pid)).data.aperto == true);
+        allow delete: if admin();
+      }
+      match /capi/{p} {
+        allow read: if request.auth != null;
+        allow create, update: if admin() || (dentro() && io() == p);
+        allow delete: if admin();
+      }
+      match /ragazzi/{r} { allow read: if dentro(); allow write: if admin(); }
+      match /regole/{r} {
+        allow read: if dentro();
+        allow write: if admin() && lob().stato in ['preparazione', 'mercato'];
+      }
+      // In asta e a turni l'id è quello del ragazzo: due capi non possono averlo entrambi.
+      match /acquisti/{a} {
+        allow read: if dentro();
+        allow create: if admin() || (dentro() && request.resource.data.pid == io() && lob().stato == 'mercato' && (
+          (lob().set.mercato == 'turni' && a == request.resource.data.r) ||
+          (lob().set.mercato == 'budget' && a == io() + '_' + request.resource.data.r)));
+        allow update: if admin();
+        allow delete: if admin() || (dentro() && resource.data.pid == io() && lob().stato == 'mercato' && lob().set.mercato == 'budget');
+      }
+      match /lotto/{x} {
+        allow read: if dentro();
+        allow create, delete: if admin();
+        allow update: if admin() || (dentro() && request.resource.data.pid == io()
+          && request.resource.data.r == resource.data.r && request.resource.data.prezzo > resource.data.prezzo);
+      }
+      match /eventi/{e} {
+        allow read: if dentro();
+        allow create: if admin() || (dentro() && request.resource.data.da == io()
+          && lob().set.segna == 'tutti' && lob().stato in ['campo', 'finito']);
+        allow update: if admin() || (dentro() && resource.data.da == io() && request.resource.data.da == io());
+        allow delete: if admin();
+      }
+      match /formazioni/{f} {
+        allow read: if dentro();
+        allow create, update: if admin() || (dentro() && request.resource.data.pid == io() && f == io() + '_' + request.resource.data.giorno);
+        allow delete: if admin();
+      }
+    }
+  }
+}
