@@ -1,6 +1,8 @@
 // Due archivi con la stessa interfaccia: locale (questo telefono) e Firestore (condiviso, con coda offline).
-import config from './firebase-config.js';
-export const condivisa = !!config;
+// Un errore in firebase-config.js non deve bloccare l'app: si segnala e si continua sul telefono.
+let config = null, rotta = false;
+try { config = (await import('./firebase-config.js')).default || null; if (config && !(config.apiKey && config.projectId)) throw 0; } catch { config = null; rotta = true; }
+export const condivisa = !!config, configRotta = rotta;
 
 const unisci = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? unisci(o[k] || {}, b[k]) : b[k]; return o; };
 

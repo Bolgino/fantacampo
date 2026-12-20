@@ -8,7 +8,7 @@ I moduli JavaScript non si aprono con doppio clic su `index.html`: serve un serv
 
     python3 -m http.server 8000
 
-Poi apri `http://localhost:8000`. Senza Firebase tutto resta sul telefono.
+Poi apri `http://localhost:8000`. Senza Firebase tutto resta sul telefono. La modalità prova non tocca mai Firebase.
 
 ## Condividerla tra i telefoni
 
@@ -43,5 +43,6 @@ Usa solo nomi o soprannomi. Dopo il campo elimina la lobby: Firestore Database >
 
 ## Se cambi i file
 
-In `sw.js` aumenta il numero in `fantacampo-1`, altrimenti i telefoni vedono la versione nuova solo alla seconda apertura.
+Con la rete i telefoni prendono da soli la versione nuova alla prima apertura. Se aggiungi un file, mettilo anche nell'elenco in `sw.js`.
+`firebase-config.js` deve contenere solo `export default { ... }`: il blocco intero copiato da Firebase, con gli `import`, non funziona.
 Test delle regole di gioco: `npm test` (Node 22).
