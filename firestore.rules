@@ -6,11 +6,19 @@ service cloud.firestore {
       function io() { return get(/databases/$(database)/documents/lobby/$(l)/accessi/$(request.auth.uid)).data.pid; }
       function lob() { return get(/databases/$(database)/documents/lobby/$(l)).data; }
       function admin() { return dentro() && lob().admins.get(io(), false) == true; }
+      function ospite() { return lob().get('host', ''); }
 
       // La lobby si apre solo conoscendone il codice: nessuno può elencarle.
       allow get: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.admins.get(request.auth.uid, false) == true;
-      allow update, delete: if admin();
+      allow create: if request.auth != null && request.resource.data.admins.get(request.auth.uid, false) == true
+        && request.resource.data.host == request.auth.uid;
+      // Solo l'host (chi ha creato la lobby) nomina o toglie i gestori ed elimina la lobby.
+      // Le lobby create prima di questa regola non hanno host: il primo gestore che le apre lo diventa.
+      allow update: if admin() && (io() == resource.data.get('host', '')
+        || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['admins', 'host'])
+        || (resource.data.get('host', '') == '' && request.resource.data.host == io()
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['admins'])));
+      allow delete: if admin() && io() == resource.data.get('host', '');
 
       // Collega il telefono (uid) a un capo (pid)
       match /accessi/{u} {
@@ -19,12 +27,13 @@ service cloud.firestore {
           (request.resource.data.pid == u && lob().aperta == true) ||
           (request.resource.data.pid == u && lob().admins.get(u, false) == true) ||
           get(/databases/$(database)/documents/lobby/$(l)/capi/$(request.resource.data.pid)).data.aperto == true);
-        allow delete: if admin();
+        allow delete: if admin() && (resource.data.pid != ospite() || io() == ospite());
       }
       match /capi/{p} {
         allow read: if request.auth != null;
-        allow create, update: if admin() || (dentro() && io() == p);
-        allow delete: if admin();
+        // L'host lo modifica o lo toglie solo l'host stesso
+        allow create, update: if (admin() && p != ospite()) || (dentro() && io() == p);
+        allow delete: if admin() && (p != ospite() || io() == ospite());
       }
       match /ragazzi/{r} { allow read: if dentro(); allow write: if admin(); }
       match /regole/{r} {

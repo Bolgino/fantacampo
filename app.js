@@ -35,6 +35,7 @@ const P = p => `lobby/${S.codice}${p ? '/' + p : ''}`;
 function scrivi(p, v, fondi) { A.scrivi(P(p), v, fondi).catch(e => errore(/permission/.test(e.code) ? 'Modifica rifiutata: qualcuno è arrivato prima o non hai il permesso.' : 'Salvataggio non riuscito.')); }
 function togli(p) { A.togli(P(p)).catch(() => errore('Non hai il permesso di togliere questa voce.')); }
 const admin = () => !!S.lobby.admins[S.pid];
+const host = () => !!S.lobby.host && S.lobby.host === S.pid;
 const chi = () => (admin() && ui.come && S.capi.some(c => c.id === ui.come)) ? ui.come : S.pid;
 const capo = p => S.capi.find(c => c.id === p) || { nome: 'capo rimosso', squadra: 'Squadra rimossa' };
 const rag = r => S.ragazzi.find(x => x.id === r) || { nome: 'ragazzo tolto' };
@@ -68,6 +69,7 @@ async function apri(codice, dove) {
   stop.push(A.doc(P(), l => {
     if (!S) return; if (!l) { if (S.lobby) { dimentica(codice); esci(); avviso('La lobby è stata eliminata.'); } return; }
     const cambiata = S.lobby && S.lobby.stato !== l.stato; S.lobby = l;
+    if (!l.host && l.admins[S.pid]) scrivi('', { host: S.pid }, true); // lobby create prima dell'host
     if (!ui.vista || cambiata) ui.vista = schede()[0][0];
     ricorda(codice, dove, l.nome); disegna();
   }, ko));
@@ -139,7 +141,7 @@ function lobby() {
   const l = S.lobby, s = l.set, ad = admin();
   const passo = { preparazione: ['mercato', 'Apri il mercato'], mercato: ['campo', 'Inizia il campo'], campo: ['finito', 'Chiudi il campo'], finito: ['campo', 'Riapri il campo'] }[l.stato];
   return due(`${A.tipo === 'condivisa' ? `<h2>Codice per entrare</h2><div class="g codice">${esc(S.codice)}</div><div class="fila"><button data-a="copialink">Copia link di invito</button></div>` : ''}
-  ${installa('Così la apri con un tocco durante il campo.')}<h2>Capi in gioco</h2><ul class="elenco">${S.capi.map(c => `<li>${faz(c)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${l.admins[c.id] ? ', gestisce la lobby' : ''}${c.aperto ? ', in attesa di un telefono' : ''}</small></span>${ad ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : c.id === S.pid ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : ''}</li>`).join('')}</ul>
+  ${installa('Così la apri con un tocco durante il campo.')}<h2>Capi in gioco</h2><ul class="elenco">${S.capi.map(c => `<li>${faz(c)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${c.id === l.host ? ', host della lobby' : l.admins[c.id] ? ', gestisce la lobby' : ''}${c.aperto ? ', in attesa di un telefono' : ''}</small></span>${ad && (c.id !== l.host || c.id === S.pid) ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : c.id === S.pid ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : ''}</li>`).join('')}</ul>
   ${ad && l.stato !== 'finito' ? `<div class="fila"><button data-a="nuovocapo">Aggiungi un capo a mano</button></div>` : ''}`,
   `<h2>Regole della partita</h2>
   <ul class="elenco voci"><li><span>Squadre</span><b>${MERCATO[s.mercato]}, ${s.rosa} ragazzi</b></li>
@@ -149,7 +151,7 @@ function lobby() {
   <li><span>Campo</span><b>${s.inizio ? `dal ${data(s.inizio, { day: 'numeric', month: 'long' })}, ${s.giorni} giorni` : 'date da impostare'}</b></li></ul>
   <div class="fila">${ad ? '<button data-a="vai" data-v="impostazioni">Modifica impostazioni</button>' : ''}${schede().some(x => x[0] === 'ragazzi') ? '' : '<button data-a="vai" data-v="ragazzi">Ragazzi</button>'}${schede().some(x => x[0] === 'regole') ? '' : '<button data-a="vai" data-v="regole">Eventi e punti</button>'}</div>
   ${ad ? `<h2>Avanti</h2><button class="blu largo" data-a="stato" data-v="${passo[0]}">${passo[1]}</button>${l.stato === 'mercato' ? '<h3>Hai sbagliato qualcosa?</h3><p class="tenue">Annullando il mercato si cancellano tutti gli acquisti e puoi di nuovo cambiare le regole delle squadre. Ragazzi, capi ed eventi restano.</p><div class="fila"><button data-a="stato" data-v="preparazione">Annulla il mercato</button></div>' : ''}` : l.stato === 'preparazione' ? '<p class="nota">Chi gestisce la lobby sta preparando ragazzi ed eventi. Il mercato si apre da solo su questo telefono.</p>' : ''}
-  <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Nascondi da questo dispositivo'}</button></div>${ad && A.tipo === 'condivisa' ? '<h3>Elimina la lobby</h3><p class="tenue">Cancella la partita per tutti i capi, con ragazzi, squadre ed eventi.</p><div class="fila"><button class="rosso" data-a="elimina">Elimina per tutti</button></div>' : ''}`);
+  <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Nascondi da questo dispositivo'}</button></div>${host() && A.tipo === 'condivisa' ? '<h3>Elimina la lobby</h3><p class="tenue">Cancella la partita per tutti i capi, con ragazzi, squadre ed eventi.</p><div class="fila"><button class="rosso" data-a="elimina">Elimina per tutti</button></div>' : ''}`);
 }
 function impostazioni() {
   if (!admin()) return lobby();
@@ -262,12 +264,12 @@ const AZ = {
   copiaclass: () => copia(`*Fantacampo, ${S.lobby.nome}*\n` + L.classifica(S).map(c => `${c.pos}. ${c.squadra} (${c.nome}): ${pti(c.tot)}`).join('\n')),
   async nuovocapo() { const d = await dialogo('<h3>Aggiungi un capo</h3><p class="tenue">Potrà collegare il suo telefono più avanti, scegliendo il suo nome all’ingresso.</p><label>Nome<input name="nome" required maxlength="24"></label><label>Squadra<input name="squadra" required maxlength="28"></label>', 'Aggiungi'); if (d) scrivi('capi/' + id(), { nome: d.nome.trim(), squadra: d.squadra.trim(), aperto: true, ...tinta(S.capi.length) }); },
   async capo(v) {
-    const c = capo(v), ad = admin(), g = !!S.lobby.admins[v], suo = v === S.pid;
-    const d = await dialogo(`<h3>${esc(c.nome)}</h3><label>Nome<input name="nome" required maxlength="24" value="${esc(c.nome)}"></label><label>Squadra<input name="squadra" required maxlength="28" value="${esc(c.squadra)}"></label><div class="due"><label>Fazzolettone<input type="color" name="col1" value="${coloriDi(c, S.capi)[0]}"></label><label>Bordo<input type="color" name="col2" value="${coloriDi(c, S.capi)[1]}"></label></div>${ad && !suo ? `<label class="riga"><input type="checkbox" name="admin" ${g ? 'checked' : ''}>Gestisce la lobby</label>${A.tipo === 'condivisa' ? `<label class="riga"><input type="checkbox" name="aperto" ${c.aperto ? 'checked' : ''}>Cambia telefono: può rientrare da un altro</label>` : ''}<label class="riga"><input type="checkbox" name="via">Togli dalla partita, con la sua squadra</label>` : ''}`, 'Salva');
+    const c = capo(v), ad = admin(), g = !!S.lobby.admins[v], suo = v === S.pid, ho = host();
+    const d = await dialogo(`<h3>${esc(c.nome)}</h3><label>Nome<input name="nome" required maxlength="24" value="${esc(c.nome)}"></label><label>Squadra<input name="squadra" required maxlength="28" value="${esc(c.squadra)}"></label><div class="due"><label>Fazzolettone<input type="color" name="col1" value="${coloriDi(c, S.capi)[0]}"></label><label>Bordo<input type="color" name="col2" value="${coloriDi(c, S.capi)[1]}"></label></div>${ad && !suo ? `${ho ? `<label class="riga"><input type="checkbox" name="admin" ${g ? 'checked' : ''}>Gestisce la lobby</label>` : g ? '<p class="tenue">Gestisce la lobby. Solo l’host può cambiarlo.</p>' : ''}${A.tipo === 'condivisa' ? `<label class="riga"><input type="checkbox" name="aperto" ${c.aperto ? 'checked' : ''}>Cambia telefono: può rientrare da un altro</label>` : ''}<label class="riga"><input type="checkbox" name="via">Togli dalla partita, con la sua squadra</label>` : ''}`, 'Salva');
     if (!d || !S) return;
-    if (d.via) { if (g) scrivi('', { admins: { [v]: false } }, true); if (c.uid) togli('accessi/' + c.uid); S.acquisti.filter(a => a.pid === v).forEach(a => togli('acquisti/' + a.id)); togli('capi/' + v); return; }
+    if (d.via) { if (g && !ho) return errore('Solo l’host può togliere chi gestisce la lobby.'); if (g) scrivi('', { admins: { [v]: false } }, true); if (c.uid) togli('accessi/' + c.uid); S.acquisti.filter(a => a.pid === v).forEach(a => togli('acquisti/' + a.id)); togli('capi/' + v); return; }
     scrivi('capi/' + v, { nome: d.nome.trim(), squadra: d.squadra.trim(), col1: d.col1, col2: d.col2, ...(ad && !suo && A.tipo === 'condivisa' ? { aperto: !!d.aperto } : {}) }, true);
-    if (ad && !suo && !!d.admin !== g) scrivi('', { admins: { [v]: !!d.admin } }, true);
+    if (ho && !suo && !!d.admin !== g) scrivi('', { admins: { [v]: !!d.admin } }, true);
   },
   async stato(v) {
     const s = S.lobby.set, r = S.ragazzi.length, posti = S.capi.length * s.rosa;
@@ -352,7 +354,7 @@ const AZ = {
 const FORM = {
   async crea(d) {
     A = condivisa ? await remoto() : locale(); const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = Array.from(crypto.getRandomValues(new Uint8Array(6)), x => abc[x % 32]).join(''), u = A.uid;
-    await A.scrivi('lobby/' + c, { nome: d.nome.trim(), admins: { [u]: true }, stato: 'preparazione', aperta: true, ordine: [], set: L.IMPOSTAZIONI });
+    await A.scrivi('lobby/' + c, { nome: d.nome.trim(), admins: { [u]: true }, host: u, stato: 'preparazione', aperta: true, ordine: [], set: L.IMPOSTAZIONI });
     await A.scrivi(`lobby/${c}/accessi/${u}`, { pid: u });
     await A.scrivi(`lobby/${c}/capi/${u}`, { nome: d.capo.trim(), squadra: d.squadra.trim(), uid: u, ...tinta(0) });
     await Promise.all(L.EVENTI_BASE.map(([testo, pt, freq], n) => A.scrivi(`lobby/${c}/regole/e${n}`, { testo, pt, freq, n })));
