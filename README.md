@@ -37,9 +37,23 @@ L'asta con i rilanci e la scelta a turno vanno fatte con la rete. Senza rete si 
 - Se due capi segnano la stessa cosa entro 30 minuti, il diario lo segnala: uno dei due la annulla.
 - Non cancellare i dati del browser finché ci sono eventi da inviare.
 
+## Cambiare telefono
+
+- **Codice di rientro**: dal telefono vecchio, Lobby → Modifica sul proprio nome → "Crea un codice di rientro". Sul telefono nuovo si inserisce il codice della lobby e poi quello di rientro. Vale 10 minuti e una volta sola.
+- **Cambia telefono**: se il telefono vecchio non c'è più, chi gestisce spunta "Cambia telefono" sul capo, che poi rientra con "Sono io".
+
+## Avvisi
+
+Si attivano da Lobby → "Attiva gli avvisi", su ogni telefono. Avvisano di rilanci all'asta, del proprio turno, degli scambi, di inizio e fine campo e di mezz'ora prima del blocco della formazione.
+Arrivano solo con l'app aperta o in sottofondo: per gli avvisi ad app chiusa servirebbe un server (Firebase Cloud Functions, piano a consumo). Su iPhone funzionano solo con l'app installata nella schermata Home.
+
 ## Dati dei ragazzi
 
 Usa solo nomi o soprannomi. Dopo il campo chi gestisce può cancellare tutto da Lobby > Elimina per tutti. Su Firestore resta solo qualche riferimento tecnico in `accessi`, senza nomi.
+
+## Se cambi le regole
+
+Ogni volta che `firestore.rules` cambia va ricopiato in **Firestore > Regole** e pubblicato: il push su GitHub non lo aggiorna.
 
 ## Se cambi i file
 

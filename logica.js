@@ -6,6 +6,7 @@ export const IMPOSTAZIONI = {
   crediti: 100, rosa: 5,
   segna: 'tutti',         // tutti | admin
   formazione: false, titolari: 3, capitano: true, blocco: '09:00',
+  molt: {},               // giornate speciali: { '2027-07-21': 2 }
 };
 
 // freq: ogni = vale sempre, giorno = solo il primo della giornata, campo = solo il primo di tutto il campo
@@ -83,9 +84,18 @@ export function doppioni(S) {
   return out;
 }
 
+// Chi possiede un acquisto in un istante: dopo uno scambio i punti fatti prima restano al vecchio capo
+export const proprietario = (a, t) => { for (const h of a.storia || []) if (t < h.fino) return h.pid; return a.pid; };
+// Moltiplicatore della giornata (giornate speciali)
+export const molt = (S, g) => +(S.lobby.set.molt || {})[g] || 1;
+const inizioDi = g => { const [a, m, d] = g.split('-').map(Number); return new Date(a, m - 1, d).getTime(); };
+export const rosaAl = (S, pid, t) => S.acquisti.filter(a => proprietario(a, t) === pid).sort((a, b) => a.ora - b.ora).map(a => a.r);
+// I ragazzi di un capo in un giorno: quelli che aveva all'inizio più quelli arrivati con uno scambio
+const rosaDel = (S, pid, g) => [...new Set([...rosaAl(S, pid, inizioDi(g)), ...rosaAl(S, pid, inizioDi(piuGiorni(g, 1)) - 1)])];
+
 // Formazione valida in un giorno: l'ultima salvata fino a quel giorno, altrimenti i primi della rosa
 export function schierati(S, pid, giorno) {
-  const { titolari, capitano } = S.lobby.set, rosa = rosaDi(S, pid).map(a => a.r);
+  const { titolari, capitano } = S.lobby.set, rosa = rosaDel(S, pid, giorno);
   const f = S.formazioni.filter(x => x.pid === pid && x.giorno <= giorno).sort((a, b) => a.giorno < b.giorno ? 1 : -1)[0];
   if (!f) return { tit: rosa.slice(0, titolari), cap: null, auto: true };
   const tit = f.tit.filter(r => rosa.includes(r)).slice(0, titolari);
@@ -94,23 +104,64 @@ export function schierati(S, pid, giorno) {
 
 export function classifica(S, oggi = giornoDi(new Date())) {
   const { validi } = valuta(S), { formazione } = S.lobby.set;
-  const righe = S.capi.map(c => {
-    const rosa = new Set(rosaDi(S, c.id).map(a => a.r)), cache = {};
-    let tot = 0, og = 0; const perR = {};
-    for (const e of validi) {
-      if (!rosa.has(e.r)) continue;
+  const R = Object.fromEntries(S.capi.map(c => [c.id, { ...c, tot: 0, oggi: 0, perR: {} }])), cache = {};
+  for (const e of validi) {
+    const m = molt(S, e.giorno);
+    for (const a of S.acquisti) {
+      if (a.r !== e.r) continue;
+      const pid = proprietario(a, e.ora), c = R[pid]; if (!c) continue;
       let f = 1;
-      if (formazione) { const s = cache[e.giorno] ||= schierati(S, c.id, e.giorno); f = s.tit.includes(e.r) ? (s.cap === e.r ? 2 : 1) : 0; }
-      tot += e.pt * f; perR[e.r] = (perR[e.r] || 0) + e.pt * f;
-      if (e.giorno === oggi) og += e.pt * f;
+      if (formazione) { const s = cache[pid + e.giorno] ||= schierati(S, pid, e.giorno); f = s.tit.includes(e.r) ? (s.cap === e.r ? 2 : 1) : 0; }
+      const p = e.pt * f * m;
+      c.tot += p; c.perR[e.r] = (c.perR[e.r] || 0) + p;
+      if (e.giorno === oggi) c.oggi += p;
     }
-    return { ...c, tot, oggi: og, perR };
-  }).sort((a, b) => b.tot - a.tot || a.squadra.localeCompare(b.squadra));
+  }
+  const righe = Object.values(R).sort((a, b) => b.tot - a.tot || a.squadra.localeCompare(b.squadra));
   righe.forEach((r, i) => r.pos = i && righe[i - 1].tot === r.tot ? righe[i - 1].pos : i + 1);
   return righe;
 }
 
+// Classifica di un solo giorno
+export function classificaDel(S, g) {
+  const righe = classifica(S, g).map(c => ({ ...c, tot: c.oggi })).sort((a, b) => b.tot - a.tot || a.squadra.localeCompare(b.squadra));
+  righe.forEach((r, i) => r.pos = i && righe[i - 1].tot === r.tot ? righe[i - 1].pos : i + 1);
+  return righe;
+}
+
+// Punti accumulati da ogni squadra giorno per giorno
+export function andamento(S, fino = giornoDi(new Date())) {
+  const giorni = giorniCampo(S.lobby.set).filter(g => g <= fino), serie = Object.fromEntries(S.capi.map(c => [c.id, []]));
+  for (const g of giorni) for (const c of classifica(S, g)) { const s = serie[c.id]; s.push((s.at(-1) || 0) + c.oggi); }
+  return { giorni, serie };
+}
+
+// Chi segna di più e quali eventi capitano più spesso
+export function statistiche(S) {
+  const { validi } = valuta(S), perCapo = {}, perEvento = {};
+  for (const e of S.eventi) if (!e.annullato) perCapo[e.da] = (perCapo[e.da] || 0) + 1;
+  for (const e of validi) perEvento[e.regola] = (perEvento[e.regola] || 0) + 1;
+  return {
+    perCapo: S.capi.map(c => ({ ...c, n: perCapo[c.id] || 0 })).sort((a, b) => b.n - a.n),
+    perEvento: S.regole.map(r => ({ ...r, n: perEvento[r.id] || 0 })).filter(r => r.n).sort((a, b) => b.n - a.n),
+    totale: validi.length,
+  };
+}
+
+// Uno scambio si può fare se i due ragazzi sono ancora dei due capi
+export function scambioValido(S, sc) {
+  const x = S.acquisti.find(a => a.id === sc.dai), y = S.acquisti.find(a => a.id === sc.ricevi);
+  return !!x && !!y && x.pid === sc.da && y.pid === sc.a && sc.da !== sc.a;
+}
+// I due acquisti dopo lo scambio, con la storia dei proprietari
+export function dopoScambio(S, sc, k, ora) {
+  return [[sc.dai, sc.a], [sc.ricevi, sc.da]].map(([id, a]) => {
+    const x = S.acquisti.find(q => q.id === id);
+    return [id, { pid: a, storia: [...(x.storia || []), { pid: x.pid, fino: ora }], scambi: [...(x.scambi || []), k] }];
+  });
+}
+
 export function puntiRagazzi(S) {
-  const t = {}; for (const e of valuta(S).validi) t[e.r] = (t[e.r] || 0) + e.pt;
+  const t = {}; for (const e of valuta(S).validi) t[e.r] = (t[e.r] || 0) + e.pt * molt(S, e.giorno);
   return S.ragazzi.map(r => ({ ...r, tot: t[r.id] || 0 })).sort((a, b) => b.tot - a.tot || a.nome.localeCompare(b.nome));
 }
