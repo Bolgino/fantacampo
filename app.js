@@ -24,9 +24,9 @@ function avviso(testo, annulla, male) {
   clearTimeout(tAvv); tAvv = setTimeout(() => a.className = '', annulla ? 7000 : 4000);
 }
 const errore = t => avviso(t, null, true);
-function dialogo(html, si = 'Conferma') {
+function dialogo(html, si = 'Conferma', solo = false) {
   const d = $('#dialogo');
-  d.innerHTML = `<form method="dialog">${html}<div class="fila"><button class="pieno" value="si">${esc(si)}</button><button value="" formnovalidate>Lascia stare</button></div></form>`;
+  d.innerHTML = `<form method="dialog">${html}<div class="fila"><button class="pieno" value="si">${esc(si)}</button>${solo ? '' : '<button value="" formnovalidate>Lascia stare</button>'}</div></form>`;
   d.returnValue = ''; d.showModal();
   return new Promise(r => d.onclose = () => r(d.returnValue === 'si' ? Object.fromEntries(new FormData(d.querySelector('form'))) : null));
 }
@@ -46,6 +46,13 @@ const notte = () => { const h = new Date().getHours(); return S?.lobby?.stato ==
 // Da PC la scena si allarga e le sezioni vanno su due colonne
 const pc = matchMedia('(min-width:900px)'); pc.addEventListener('change', () => disegna());
 const due = (a, b, c = '') => `<div class="col ${c}"><section>${a}</section><section>${b}</section></div>`;
+// Installazione: Android e PC usano il prompt del browser, iPhone ha bisogno delle istruzioni
+let invito = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; disegna(); });
+addEventListener('appinstalled', () => { invito = null; avviso('App installata: la trovi tra le tue app.'); disegna(); });
+const installata = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installa = (testo = '') => installata() ? '' : `<div class="installa"><div><b>Installa l’app</b><small>${testo || 'Si apre come le altre app, anche senza rete.'}</small></div><button class="pieno" data-a="installa">${icona('scarica')}Installa</button></div>`;
 const oggi = () => L.giornoDi(new Date());
 
 /* ---------- apertura lobby ---------- */
@@ -94,7 +101,7 @@ function inizio() {
   if (ui.entra) return entra();
   return `<main><div class="copertina ${notte() ? 'notte' : ''}"><div><h1 aria-label="Fantacampo">${logo(pc.matches ? 250 : 230, true)}</h1>
   <p>Ogni capo compra una squadra di ragazzi. Quello che combinano al campo fa punti.</p></div>${scena([], notte(), true, pc.matches)}</div>
-  ${configRotta ? '<p class="nota male">Il file firebase-config.js non è leggibile, quindi la condivisione è spenta. Deve contenere solo “export default { … }”, senza import.</p>' : ''}
+  ${installa(ios ? 'Su iPhone fallo prima di entrare in una lobby.' : '')}${configRotta ? '<p class="nota male">Il file firebase-config.js non è leggibile, quindi la condivisione è spenta. Deve contenere solo “export default { … }”, senza import.</p>' : ''}
   ${due(`${mie.length ? `<h2>Le tue lobby</h2><ul class="elenco">${mie.map(m => `<li><button class="r" data-a="apri" data-v="${esc(m.codice)}" data-d="${esc(m.dove)}"><span class="c"><b>${esc(m.nome)}</b><small>codice ${esc(m.codice)}${m.dove === 'locale' ? ', solo su questo dispositivo' : ''}</small></span><span>Apri</span></button></li>`).join('')}</ul>` : ''}
   ${condivisa ? `<form data-f="cerca"><h2>Entra in una lobby</h2><label>Codice<input id="cod" name="cod" required maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(cod)}"></label>
   <p class="tenue">Su iPhone aggiungi prima il sito alla schermata Home ed entra da lì.</p><div class="fila"><button class="pieno">Entra</button></div></form>` : ''}`, `<form data-f="crea"><h2>Crea una lobby</h2>
@@ -132,7 +139,7 @@ function lobby() {
   const l = S.lobby, s = l.set, ad = admin();
   const passo = { preparazione: ['mercato', 'Apri il mercato'], mercato: ['campo', 'Inizia il campo'], campo: ['finito', 'Chiudi il campo'], finito: ['campo', 'Riapri il campo'] }[l.stato];
   return due(`${A.tipo === 'condivisa' ? `<h2>Codice per entrare</h2><div class="g codice">${esc(S.codice)}</div><div class="fila"><button data-a="copialink">Copia link di invito</button></div>` : ''}
-  <h2>Capi in gioco</h2><ul class="elenco">${S.capi.map(c => `<li>${faz(c)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${l.admins[c.id] ? ', gestisce la lobby' : ''}${c.aperto ? ', in attesa di un telefono' : ''}</small></span>${ad ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : c.id === S.pid ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : ''}</li>`).join('')}</ul>
+  ${installa('Così la apri con un tocco durante il campo.')}<h2>Capi in gioco</h2><ul class="elenco">${S.capi.map(c => `<li>${faz(c)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${l.admins[c.id] ? ', gestisce la lobby' : ''}${c.aperto ? ', in attesa di un telefono' : ''}</small></span>${ad ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : c.id === S.pid ? `<button class="filo" data-a="capo" data-v="${c.id}">Modifica</button>` : ''}</li>`).join('')}</ul>
   ${ad && l.stato !== 'finito' ? `<div class="fila"><button data-a="nuovocapo">Aggiungi un capo a mano</button></div>` : ''}`,
   `<h2>Regole della partita</h2>
   <ul class="elenco voci"><li><span>Squadre</span><b>${MERCATO[s.mercato]}, ${s.rosa} ragazzi</b></li>
@@ -283,6 +290,16 @@ const AZ = {
     scrivi('', { stato: v }, true);
   },
   async lascia() { const loc = A.tipo === 'locale', c = S.codice; if (!await dialogo(`<h3>${loc ? 'Eliminare la lobby?' : 'Nascondere la lobby?'}</h3><p>${loc ? 'I dati su questo telefono vanno persi.' : 'La partita continua per tutti e puoi riaprirla con il codice.'}</p>`, loc ? 'Elimina' : 'Nascondi')) return; const a = A; dimentica(c); esci(); if (loc) a.svuota('lobby/' + c); },
+  async installa() {
+    if (invito) { const e = invito; invito = null; e.prompt(); const { outcome } = await e.userChoice; if (outcome !== 'accepted') { invito = e; } return disegna(); }
+    const sh = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:-4px"><path d="M12 3V15M7 8 12 3 17 8M5 12V21H19V12"/></svg>';
+    const passi = ios
+      ? `<h3>Installa su iPhone</h3><ol class="passi"><li>Apri questa pagina con <b>Safari</b>.</li><li>Tocca ${sh} <b>Condividi</b>, in basso o accanto all’indirizzo.</li><li>Scorri e scegli <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.</li><li>Apri il Fantacampo dalla nuova icona ed entra da lì nella lobby.</li></ol>`
+      : /android/i.test(navigator.userAgent)
+      ? `<h3>Installa su Android</h3><ol class="passi"><li>Apri questa pagina con <b>Chrome</b>.</li><li>Tocca il menu <b>⋮</b> in alto a destra.</li><li>Scegli <b>Installa app</b> o <b>Aggiungi a schermata Home</b>.</li></ol>`
+      : `<h3>Installa sul computer</h3><ol class="passi"><li>Apri questa pagina con <b>Chrome</b> o <b>Edge</b>.</li><li>Clicca l’icona di installazione a destra nella barra degli indirizzi, oppure il menu <b>⋮</b> → <b>Trasmetti, salva e condividi</b> → <b>Installa pagina come app</b>.</li></ol><p class="tenue">Firefox e Safari per Mac non installano le web app: lì aggiungila ai preferiti.</p>`;
+    await dialogo(passi, 'Ho capito', true);
+  },
   async elimina() {
     if (!navigator.onLine) return errore('Per eliminare la lobby serve la rete.');
     const d = await dialogo(`<h3>Eliminare per tutti?</h3><p>Ragazzi, squadre, eventi e classifica di “${esc(S.lobby.nome)}” vengono cancellati. Non si può annullare.</p><label>Scrivi il codice ${esc(S.codice)} per confermare<input name="c" required maxlength="6" autocapitalize="characters" autocomplete="off"></label>`, 'Elimina per tutti');

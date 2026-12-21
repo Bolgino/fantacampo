@@ -35,6 +35,7 @@ const I = {
   prima: '<path d="M6 3V22M7 4 20 9 7 14"/>', segna: '<path d="M4 20 5 15 16 4 20 8 9 19ZM14 6 18 10"/>', squadre: '<path d="M2 6C8 3 16 3 22 6L14 15H10ZM10 15 7 21M14 15 17 21"/>',
   diario: '<path d="M5 3H19V21H5ZM9 3V21M12 8H16M12 12H16"/>', lobby: '<path d="M12 4 22 20H2ZM12 11 16 20M12 11 8 20M12 4 10.500 1.500M12 4 13.500 1.500"/>',
   ragazzi: '<path d="M2 16C6 19 18 19 22 16 20 14 17 14 17 14L15 7 12 9 9 7 7 14C7 14 4 14 2 16ZM7 14C10 15.500 14 15.500 17 14"/>', regole: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.500" stroke-dasharray="2 2"/>',
+  scarica: '<path d="M12 3V15M7 10 12 15 17 10M4 20H20"/>',
   mercato: '<path d="M6 9H18V21H6ZM6 9C6 5 18 5 18 9M10 6V3H14V6M9 14H15V21"/>',
 };
 export const icona = k => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k] || ''}</svg>`;
