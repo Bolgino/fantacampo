@@ -39,8 +39,11 @@ L'asta con i rilanci e la scelta a turno vanno fatte con la rete. Senza rete si 
 
 ## Cambiare telefono
 
-- **Codice di rientro**: dal telefono vecchio, Lobby → Modifica sul proprio nome → "Crea un codice di rientro". Sul telefono nuovo si inserisce il codice della lobby e poi quello di rientro. Vale 10 minuti e una volta sola.
-- **Cambia telefono**: se il telefono vecchio non c'è più, chi gestisce spunta "Cambia telefono" sul capo, che poi rientra con "Sono io".
+Si usa il **codice di rientro**: Lobby → Modifica sul nome del capo → "Crea un codice". Sul telefono nuovo si inserisce il codice della lobby e poi quello di rientro. Vale 10 minuti e una volta sola.
+- Con il telefono vecchio in mano, ognuno lo crea per sé.
+- Se il telefono vecchio non c'è più, lo crea chi gestisce e lo manda al capo. Per l'host può crearlo solo l'host: conviene tenere la lobby aperta anche su un secondo dispositivo.
+
+I capi aggiunti a mano da chi gestisce entrano la prima volta con "Sono io".
 
 ## Avvisi
 
