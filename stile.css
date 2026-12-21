@@ -135,3 +135,31 @@ button.rosso{border-color:var(--rosso);color:var(--rosso)}
 .installa button{display:flex;align-items:center;gap:8px;flex:none}
 .passi{list-style:decimal;padding-left:22px}.passi li{margin:8px 0}
 @media(min-width:900px){.copertina+.installa,.copertina+.installa+*{max-width:1240px;margin-inline:auto}.col>section>.installa:first-child{margin-top:34px}}
+/* dado dei nomi */
+.condado{display:flex;gap:8px;align-items:end}.condado input{flex:1}
+.dado{min-height:48px;width:52px;padding:0;font-size:22px;flex:none;margin-top:4px}
+/* podio dei ragazzi */
+.podio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;margin-top:8px}
+.podio li{display:grid;justify-items:center;gap:4px;text-align:center;background:var(--carta);border:var(--cucito);border-radius:12px 12px 0 0;padding:12px 6px 0}
+.podio li .g{font-size:40px;background:var(--pino);color:#fff;width:100%;border-radius:8px 8px 0 0;padding:8px 0;margin-top:6px}
+.podio .p1{padding-top:20px}.podio .p1 .g{background:var(--sole);color:var(--ink);padding:26px 0}
+.podio .p2 .g{padding:16px 0}
+.citazione{font-style:italic}
+.nota.ultimo{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nota.speciale{background:var(--sole);border-color:transparent}
+.codice.piccolo{font-size:clamp(44px,13vw,64px);text-align:center}
+.scambio strong{color:var(--verde)}
+/* statistiche */
+.cifre{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cifre div{background:var(--carta);border:var(--cucito);border-radius:12px;padding:12px}
+.cifre .g{display:block;font-size:44px}
+.grafico{width:100%;height:auto;font:600 13px Archivo,sans-serif;fill:var(--tenue)}
+.grafico .et{fill:var(--ink);font-weight:750}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font-size:14px}.legenda li{display:flex;align-items:center;gap:6px}
+.barre .barra{flex:1;height:14px;background:#12331f14;border-radius:4px;overflow:hidden;max-width:45%}
+.barre .barra i{display:block;height:100%;background:var(--pino);border-radius:0 4px 4px 0}
+.barre .num{width:34px;text-align:right}
+details{margin-top:10px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.tabella{overflow-x:auto}table{border-collapse:collapse;font-size:14px;width:100%}th,td{padding:6px 8px;border-bottom:var(--cucito);text-align:right;white-space:nowrap}th:first-child{text-align:left}
+.nota.ultimo button{flex:none;white-space:nowrap}
+.scelte button,[data-a="resoconto"]{display:inline-flex;align-items:center;gap:6px}

@@ -7,6 +7,13 @@ service cloud.firestore {
       function lob() { return get(/databases/$(database)/documents/lobby/$(l)).data; }
       function admin() { return dentro() && lob().admins.get(io(), false) == true; }
       function ospite() { return lob().get('host', ''); }
+      function acq(x) { return get(/databases/$(database)/documents/lobby/$(l)/acquisti/$(x)).data; }
+      // Codice di rientro: vale 15 minuti al massimo e solo per il capo per cui è stato creato
+      function rientro(k, p) {
+        return k is string && k.size() >= 8 && exists(/databases/$(database)/documents/lobby/$(l)/rientri/$(k))
+          && get(/databases/$(database)/documents/lobby/$(l)/rientri/$(k)).data.pid == p
+          && get(/databases/$(database)/documents/lobby/$(l)/rientri/$(k)).data.scade > request.time.toMillis();
+      }
 
       // La lobby si apre solo conoscendone il codice: nessuno può elencarle.
       allow get: if request.auth != null;
@@ -26,7 +33,8 @@ service cloud.firestore {
         allow create, update: if request.auth != null && request.auth.uid == u && (
           (request.resource.data.pid == u && lob().aperta == true) ||
           (request.resource.data.pid == u && lob().admins.get(u, false) == true) ||
-          get(/databases/$(database)/documents/lobby/$(l)/capi/$(request.resource.data.pid)).data.aperto == true);
+          get(/databases/$(database)/documents/lobby/$(l)/capi/$(request.resource.data.pid)).data.aperto == true ||
+          rientro(request.resource.data.get('codice', ''), request.resource.data.pid));
         allow delete: if admin() && (resource.data.pid != ospite() || io() == ospite());
       }
       match /capi/{p} {
@@ -46,8 +54,44 @@ service cloud.firestore {
         allow create: if admin() || (dentro() && request.resource.data.pid == io() && lob().stato == 'mercato' && (
           (lob().set.mercato == 'turni' && a == request.resource.data.r) ||
           (lob().set.mercato == 'budget' && a == io() + '_' + request.resource.data.r)));
-        allow update: if admin();
+        allow update: if admin() || (dentro() && scambiato());
         allow delete: if admin() || (dentro() && resource.data.pid == io() && lob().stato == 'mercato' && lob().set.mercato == 'budget');
+        // Uno scambio accettato sposta i due ragazzi, una volta sola. Se uno dei due è già andato altrove, non si sposta nessuno.
+        function scambiato() {
+          let fatti = resource.data.get('scambi', []);
+          let nuovi = request.resource.data.get('scambi', []);
+          let k = nuovi[nuovi.size() - 1];
+          let s = get(/databases/$(database)/documents/lobby/$(l)/scambi/$(k)).data;
+          let altro = a == s.dai ? s.ricevi : s.dai;
+          let x = acq(altro);
+          return lob().stato == 'campo' && nuovi is list && nuovi == fatti.concat([k]) && !(k in fatti)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pid', 'storia', 'scambi'])
+            && s.stato == 'accettato' && (io() == s.da || io() == s.a)
+            && ((a == s.dai && resource.data.pid == s.da && request.resource.data.pid == s.a
+                 && ((x.pid == s.a && !(k in x.get('scambi', []))) || (x.pid == s.da && k in x.get('scambi', []))))
+             || (a == s.ricevi && resource.data.pid == s.a && request.resource.data.pid == s.da
+                 && ((x.pid == s.da && !(k in x.get('scambi', []))) || (x.pid == s.a && k in x.get('scambi', [])))));
+        }
+      }
+      // Proposte di scambio tra capi durante il campo: un ragazzo per un ragazzo
+      match /scambi/{s} {
+        allow read: if dentro();
+        allow create: if dentro() && lob().stato == 'campo' && request.resource.data.stato == 'proposto'
+          && (request.resource.data.da == io() || admin()) && request.resource.data.da != request.resource.data.a
+          && acq(request.resource.data.dai).pid == request.resource.data.da && acq(request.resource.data.ricevi).pid == request.resource.data.a;
+        allow update: if dentro() && resource.data.stato == 'proposto'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stato', 'fine'])
+          && ((request.resource.data.stato in ['accettato', 'rifiutato'] && (io() == resource.data.a || admin()))
+            || (request.resource.data.stato == 'ritirato' && (io() == resource.data.da || admin())))
+          && (request.resource.data.stato != 'accettato' || (lob().stato == 'campo'
+            && acq(resource.data.dai).pid == resource.data.da && acq(resource.data.ricevi).pid == resource.data.a));
+        allow delete: if admin();
+      }
+      match /rientri/{k} {
+        allow get: if request.auth != null;
+        allow create: if dentro() && (request.resource.data.pid == io() || admin()) && k.size() >= 8
+          && request.resource.data.scade is int && request.resource.data.scade <= request.time.toMillis() + 900000;
+        allow delete: if dentro() && (resource.data.pid == io() || admin());
       }
       match /lotto/{x} {
         allow read: if dentro();

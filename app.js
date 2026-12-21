@@ -11,7 +11,13 @@ const data = (g, o = { weekday: 'long', day: 'numeric', month: 'long' }) => { co
 const oraDi = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const FREQ = { ogni: 'Vale ogni volta', giorno: 'Solo il primo di ogni giorno', campo: 'Solo il primo del campo' };
 const MERCATO = { asta: 'Asta con crediti', turni: 'Scelta a turno', budget: 'Budget libero' };
-const COLL = ['capi', 'ragazzi', 'regole', 'acquisti', 'eventi', 'formazioni', 'lotto'];
+const COLL = ['capi', 'ragazzi', 'regole', 'acquisti', 'eventi', 'formazioni', 'lotto', 'scambi'];
+const MOLT = { 1: 'normale', 2: 'punti doppi', 3: 'punti tripli', 0.5: 'punti dimezzati' };
+// Nomi di squadra suggeriti dal dado
+const NOMI = ['Gli Umpa Lumpa del Bivacco', 'Biglietto d’Oro', 'Fondente al 70%', 'Gavetta di Cioccolata', 'Cioccolata da Hike', 'Le Barrette d’Emergenza', 'Si Scioglie al Primo Sole', 'Il Fiume di Cioccolato', 'I Lupi della Brace', 'Pentole Lucide', 'Scarponi Bagnati', 'Tenda Storta', 'Nodo Piano', 'Cambusa Segreta', 'Bussola Impazzita', 'Gli Spaccalegna', 'Sentiero Sbagliato', 'Borraccia Vuota', 'Zaino Pesante', 'La Pattuglia del Fischietto', 'Fuoco di Bivacco', 'I Ritardatari dell’Alzabandiera'];
+const dado = () => '<button type="button" class="dado" data-dado aria-label="Suggerisci un nome">🎲</button>';
+const conDado = input => `<span class="condado">${input}${dado()}</span>`;
+const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', casuale = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => abc[x % 32]).join('');
 
 const mem = { get: () => { try { return (JSON.parse(localStorage.getItem('fantacampo-lobby')) || []).filter(x => x.codice !== 'PROVA'); } catch { return []; } }, set: v => { try { localStorage.setItem('fantacampo-lobby', JSON.stringify(v)); } catch {} } };
 let A = null, S = null, stop = [], ui = { vista: 'inizio', sel: [] };
@@ -24,6 +30,16 @@ function avviso(testo, annulla, male) {
   clearTimeout(tAvv); tAvv = setTimeout(() => a.className = '', annulla ? 7000 : 4000);
 }
 const errore = t => avviso(t, null, true);
+// Avvisi di sistema: arrivano quando l'app è aperta o in sottofondo, non quando è chiusa del tutto
+const AVV = 'fantacampo-avvisi';
+const avvisiPossibili = () => 'Notification' in window;
+const avvisiAttivi = () => avvisiPossibili() && Notification.permission === 'granted' && localStorage.getItem(AVV) === '1';
+function notifica(titolo, testo, tag) {
+  if (!avvisiAttivi() || !document.hidden) return;
+  const o = { body: testo, tag, icon: 'icona-192.png', badge: 'icona-192.png' };
+  if (navigator.serviceWorker?.controller) navigator.serviceWorker.ready.then(r => r.showNotification(titolo, o)).catch(() => {});
+  else try { new Notification(titolo, o); } catch {}
+}
 function dialogo(html, si = 'Conferma', solo = false) {
   const d = $('#dialogo');
   d.innerHTML = `<form method="dialog">${html}<div class="fila"><button class="pieno" value="si">${esc(si)}</button>${solo ? '' : '<button value="" formnovalidate>Lascia stare</button>'}</div></form>`;
@@ -71,11 +87,44 @@ async function apri(codice, dove) {
     const cambiata = S.lobby && S.lobby.stato !== l.stato; S.lobby = l;
     if (!l.host && l.admins[S.pid]) scrivi('', { host: S.pid }, true); // lobby create prima dell'host
     if (!ui.vista || cambiata) ui.vista = schede()[0][0];
-    ricorda(codice, dove, l.nome); disegna();
+    ricorda(codice, dove, l.nome); novita(); disegna();
   }, ko));
-  for (const c of COLL) stop.push(A.raccolta(P(c), (r, n) => { if (!S) return; S[c] = r; S.attesa[c] = n; disegna(); }, ko));
+  for (const c of COLL) stop.push(A.raccolta(P(c), (r, n) => { if (!S) return; S[c] = r; S.attesa[c] = n; novita(); disegna(); }, ko));
 }
-function chiudi() { stop.forEach(f => f()); stop = []; S = null; }
+function chiudi() { stop.forEach(f => f()); stop = []; S = null; prec = null; }
+
+// Confronta con l'ultimo stato visto: avvisi di sistema e scambi accettati da completare
+let prec = null;
+const pronto = () => S?.lobby && COLL.every(c => S.attesa[c] !== undefined);
+function novita() {
+  if (!pronto()) return;
+  const me = S.pid, lo = S.lotto.find(x => x.id === 'corrente') || null, turno = S.lobby.stato === 'mercato' && S.lobby.set.mercato === 'turni' ? L.diTurno(S) : null;
+  const ora = { stato: S.lobby.stato, lo, turno, sc: Object.fromEntries(S.scambi.map(x => [x.id, x.stato])) };
+  completaScambi();
+  const p = prec; prec = ora; if (!p) return;
+  const nome = S.lobby.nome;
+  if (p.stato !== ora.stato) notifica(nome, { mercato: 'Il mercato è aperto: si fanno le squadre.', campo: 'Il campo è iniziato: si segnano i punti.', finito: 'Campo chiuso: guarda chi ha vinto.' }[ora.stato] || 'La lobby è tornata in preparazione.', 'stato');
+  if (lo && (!p.lo || p.lo.r !== lo.r)) notifica(nome, `All’asta: ${rag(lo.r).nome}.`, 'asta');
+  else if (lo && p.lo?.pid === me && lo.pid && lo.pid !== me) notifica(nome, `${capo(lo.pid).nome} ha rilanciato su ${rag(lo.r).nome}: ${lo.prezzo} crediti.`, 'asta');
+  if (ora.turno === me && p.turno !== me) notifica(nome, 'Tocca a te scegliere un ragazzo.', 'turno');
+  for (const x of S.scambi) {
+    if (x.stato === 'proposto' && x.a === me && !p.sc[x.id]) notifica(nome, `${capo(x.da).nome} ti propone uno scambio: ${rag(acqR(x.dai)).nome} per ${rag(acqR(x.ricevi)).nome}.`, 'scambio' + x.id);
+    if (x.da === me && p.sc[x.id] === 'proposto' && ['accettato', 'rifiutato'].includes(x.stato)) notifica(nome, `${capo(x.a).nome} ha ${x.stato} lo scambio.`, 'scambio' + x.id);
+  }
+}
+const acqR = id => S.acquisti.find(a => a.id === id)?.r;
+// Se uno scambio è accettato ma i ragazzi non si sono ancora spostati (rete caduta a metà), lo finisce chi ne fa parte
+const tentati = new Set();
+function completaScambi() {
+  for (const x of S.scambi) {
+    // Lo finisce chi ha accettato, e solo se dopo un minuto non è ancora fatto: prima ci pensano le scritture in coda
+    if (x.stato !== 'accettato' || tentati.has(x.id) || x.a !== S.pid || Date.now() - (x.fine || 0) < 6e4) continue;
+    const da = S.acquisti.find(a => a.id === x.dai), ri = S.acquisti.find(a => a.id === x.ricevi);
+    if (!da || !ri || ((da.scambi || []).includes(x.id) && (ri.scambi || []).includes(x.id))) continue;
+    tentati.add(x.id);
+    for (const [id, v] of L.dopoScambio(S, x, x.id, x.fine || Date.now())) { const q = S.acquisti.find(a => a.id === id); if (!(q.scambi || []).includes(x.id)) scrivi('acquisti/' + id, v, true); }
+  }
+}
 function esci() { chiudi(); ui = { vista: 'inizio', sel: [] }; disegna(); }
 // Il colore si fissa all'ingresso, così non cambia quando arrivano altri capi
 const tinta = n => { const [col1, col2] = COLORI[n % COLORI.length]; return { col1, col2 }; };
@@ -109,14 +158,15 @@ function inizio() {
   <p class="tenue">Su iPhone aggiungi prima il sito alla schermata Home ed entra da lì.</p><div class="fila"><button class="pieno">Entra</button></div></form>` : ''}`, `<form data-f="crea"><h2>Crea una lobby</h2>
   ${condivisa ? '' : '<p class="nota">La condivisione tra telefoni si attiva collegando Firebase. Per ora la lobby resta su questo telefono.</p>'}
   <label>Nome del campo<input id="cn" name="nome" required maxlength="40" placeholder="Campo estivo 2027"></label>
-  <div class="due"><label>Il tuo nome<input id="ct" name="capo" required maxlength="24"></label><label>La tua squadra<input id="cs" name="squadra" required maxlength="28"></label></div>
+  <div class="due"><label>Il tuo nome<input id="ct" name="capo" required maxlength="24"></label><label>La tua squadra${conDado('<input id="cs" name="squadra" required maxlength="28">')}</label></div>
   <div class="fila"><button class="pieno">Crea lobby</button></div></form>`, mie.length || condivisa ? '' : 'una')}</main>`;
 }
 function entra() {
   const e = ui.entra, ap = e.capi.filter(c => c.aperto);
   return `<main><div class="copertina"><div><h1>${esc(e.nome)}</h1></div>${scena([], false, true, pc.matches)}</div><div class="stretta">
-  ${e.aperta ? `<form data-f="unisci"><h2>Entra con una squadra nuova</h2><div class="due"><label>Il tuo nome<input id="un" name="capo" required maxlength="24"></label><label>La tua squadra<input id="us" name="squadra" required maxlength="28"></label></div><div class="fila"><button class="pieno">Entra nella lobby</button></div></form>` : '<p class="nota">Gli ingressi sono chiusi. Chiedi a chi gestisce la lobby di riaprirli.</p>'}
-  ${ap.length ? `<h2>Sei già in squadra?</h2><ul class="elenco">${ap.map(c => `<li>${fazzolettone(coloriDi(c, e.capi))}<span class="c"><b>${esc(c.nome)}</b><small>${esc(c.squadra)}</small></span><button data-a="rientra" data-v="${c.id}">Sono io</button></li>`).join('')}</ul>` : '<p class="tenue">Hai cambiato telefono? Chiedi a chi gestisce di premere “Cambia telefono” accanto al tuo nome.</p>'}
+  ${e.aperta ? `<form data-f="unisci"><h2>Entra con una squadra nuova</h2><div class="due"><label>Il tuo nome<input id="un" name="capo" required maxlength="24"></label><label>La tua squadra${conDado('<input id="us" name="squadra" required maxlength="28">')}</label></div><div class="fila"><button class="pieno">Entra nella lobby</button></div></form>` : '<p class="nota">Gli ingressi sono chiusi. Chiedi a chi gestisce la lobby di riaprirli.</p>'}
+  <form data-f="codice"><h2>Hai un codice di rientro?</h2><p class="tenue">Lo crei dal telefono vecchio: Lobby, Modifica sul tuo nome. Vale 10 minuti.</p><label>Codice<input id="rc" name="k" required maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="ABCD-2345"></label><div class="fila"><button class="pieno">Rientra</button></div></form>
+  ${ap.length ? `<h2>Sei già in squadra?</h2><ul class="elenco">${ap.map(c => `<li>${fazzolettone(coloriDi(c, e.capi))}<span class="c"><b>${esc(c.nome)}</b><small>${esc(c.squadra)}</small></span><button data-a="rientra" data-v="${c.id}">Sono io</button></li>`).join('')}</ul>` : '<p class="tenue">Non hai più il telefono vecchio? Chiedi a chi gestisce di premere “Cambia telefono” accanto al tuo nome.</p>'}
   <div class="fila"><button data-a="indietro">Indietro</button></div></div></main>`;
 }
 
@@ -126,13 +176,13 @@ function schede() {
   if (s === 'mercato') return [['mercato', 'Mercato'], ['squadre', 'Squadre'], ['regole', 'Eventi'], ['lobby', 'Lobby']];
   return [['prima', 'Classifica'], ['segna', 'Segna'], ['squadre', 'Squadre'], ['diario', 'Diario'], ['lobby', 'Lobby']];
 }
-const VISTE = { lobby, ragazzi, regole, mercato, squadre, prima, segna, diario, impostazioni };
+const VISTE = { lobby, ragazzi, regole, mercato, squadre, prima, segna, diario, impostazioni, statistiche };
 function cornice() {
   const n = Object.values(S.attesa).reduce((a, b) => a + (b || 0), 0), rete = navigator.onLine;
   const st = A.tipo === 'locale' ? 'solo su questo dispositivo' : n ? `<b>${n} da inviare</b>${rete ? '' : '<br>senza rete'}` : rete ? 'tutto inviato' : '<b>senza rete</b>';
   return `<header class="testata"><button data-a="esci" aria-label="Torna alle lobby">${logo(48)}<span class="g">Fantacampo</span></button><div class="stato">${esc(S.lobby.nome)}<br>${st}</div></header>
   <main>${S.attesa.capi !== undefined && !S.capi.some(c => c.id === S.pid) ? '<p class="nota male">Non fai più parte di questa partita: puoi guardare, ma non segnare.</p>' : ''}${VISTE[ui.vista]()}</main>
-  <nav aria-label="Sezioni"><div>${schede().map(([k, t]) => `<button data-a="vai" data-v="${k}" ${k === ui.vista || (k === 'lobby' && ui.vista === 'impostazioni') ? 'aria-current="page"' : ''}>${icona(k)}${t}</button>`).join('')}</div></nav>`;
+  <nav aria-label="Sezioni"><div>${schede().map(([k, t]) => `<button data-a="vai" data-v="${k}" ${k === ui.vista || (k === 'lobby' && ui.vista === 'impostazioni') || (k === 'diario' && ui.vista === 'statistiche') ? 'aria-current="page"' : ''}>${icona(k)}${t}</button>`).join('')}</div></nav>`;
 }
 const selCome = () => admin() && S.capi.length > 1 ? `<label>Agisci per<select id="come" data-c="come">${S.capi.map(c => `<option value="${c.id}" ${c.id === chi() ? 'selected' : ''}>${esc(c.squadra)} (${esc(c.nome)})</option>`).join('')}</select></label>` : '';
 
@@ -148,10 +198,20 @@ function lobby() {
   ${s.mercato !== 'turni' ? `<li><span>Crediti a testa</span><b>${s.crediti}</b></li>` : ''}
   <li><span>Formazione</span><b>${s.formazione ? `${s.titolari} titolari${s.capitano ? ', capitano x2' : ''}, entro le ${esc(s.blocco)}` : 'non si usa'}</b></li>
   <li><span>Segna gli eventi</span><b>${s.segna === 'tutti' ? 'ogni capo' : 'solo chi gestisce'}</b></li>
-  <li><span>Campo</span><b>${s.inizio ? `dal ${data(s.inizio, { day: 'numeric', month: 'long' })}, ${s.giorni} giorni` : 'date da impostare'}</b></li></ul>
+  <li><span>Campo</span><b>${s.inizio ? `dal ${data(s.inizio, { day: 'numeric', month: 'long' })}, ${s.giorni} giorni` : 'date da impostare'}</b></li>
+  ${speciali().map(g => `<li><span>${esc(data(g))}</span><b>${MOLT[L.molt(S, g)]}</b></li>`).join('')}</ul>
   <div class="fila">${ad ? '<button data-a="vai" data-v="impostazioni">Modifica impostazioni</button>' : ''}${schede().some(x => x[0] === 'ragazzi') ? '' : '<button data-a="vai" data-v="ragazzi">Ragazzi</button>'}${schede().some(x => x[0] === 'regole') ? '' : '<button data-a="vai" data-v="regole">Eventi e punti</button>'}</div>
   ${ad ? `<h2>Avanti</h2><button class="blu largo" data-a="stato" data-v="${passo[0]}">${passo[1]}</button>${l.stato === 'mercato' ? '<h3>Hai sbagliato qualcosa?</h3><p class="tenue">Annullando il mercato si cancellano tutti gli acquisti e puoi di nuovo cambiare le regole delle squadre. Ragazzi, capi ed eventi restano.</p><div class="fila"><button data-a="stato" data-v="preparazione">Annulla il mercato</button></div>' : ''}` : l.stato === 'preparazione' ? '<p class="nota">Chi gestisce la lobby sta preparando ragazzi ed eventi. Il mercato si apre da solo su questo telefono.</p>' : ''}
+  ${avvisiBox()}
+  ${ad ? '<h3>Prossimo campo</h3><p class="tenue">Una lobby nuova con le stesse impostazioni ed eventi, senza squadre.</p><div class="fila"><button data-a="copialobby">Nuova lobby con queste regole</button></div>' : ''}
   <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Nascondi da questo dispositivo'}</button></div>${host() && A.tipo === 'condivisa' ? '<h3>Elimina la lobby</h3><p class="tenue">Cancella la partita per tutti i capi, con ragazzi, squadre ed eventi.</p><div class="fila"><button class="rosso" data-a="elimina">Elimina per tutti</button></div>' : ''}`);
+}
+const speciali = () => L.giorniCampo(S.lobby.set).filter(g => L.molt(S, g) !== 1);
+function avvisiBox() {
+  if (!avvisiPossibili()) return `<h3>Avvisi su questo telefono</h3><p class="tenue">${ios && !installata() ? 'Su iPhone gli avvisi funzionano solo con l’app installata nella schermata Home.' : 'Questo browser non mostra avvisi.'}</p>`;
+  const on = avvisiAttivi(), no = Notification.permission === 'denied';
+  return `<h3>Avvisi su questo telefono</h3><p class="tenue">${on ? 'Attivi: rilanci all’asta, il tuo turno, scambi, inizio del campo e blocco della formazione.' : 'Rilanci all’asta, il tuo turno, scambi, inizio del campo e mezz’ora prima del blocco della formazione.'} Arrivano con l’app aperta o in sottofondo, non se la chiudi del tutto.</p>
+  <div class="fila">${no ? '<p class="giu">Gli avvisi sono bloccati nelle impostazioni del browser per questo sito.</p>' : `<button data-a="avvisi" data-v="${on ? 0 : 1}">${on ? 'Spegni gli avvisi' : 'Attiva gli avvisi'}</button>`}</div>`;
 }
 function impostazioni() {
   if (!admin()) return lobby();
@@ -167,6 +227,7 @@ function impostazioni() {
   <label class="riga"><input id="s6" name="formazione" type="checkbox" ${s.formazione ? 'checked' : ''} ${c}>Ogni giorno si scelgono i titolari</label>
   <label class="riga"><input id="s7" name="capitano" type="checkbox" ${s.capitano ? 'checked' : ''} ${c}>Il capitano vale doppio, anche nei malus</label>
   <div class="due"><label>Titolari<input id="s8" name="titolari" type="number" min="1" max="30" required value="${s.titolari}" ${c}></label><label>Si cambia entro le<input id="s9" name="blocco" type="time" required value="${esc(s.blocco)}" ${c}></label></div>
+  ${L.giorniCampo(s).length ? `<h3>Giornate speciali</h3><p class="tenue">I punti di quel giorno valgono di più o di meno. Si può cambiare anche durante il campo.</p><div class="due">${L.giorniCampo(s).map(g => `<label>${esc(data(g, { weekday: 'short', day: 'numeric', month: 'short' }))}<select id="m_${g}" name="m_${g}">${Object.entries(MOLT).map(([k, t]) => `<option value="${k}" ${+k === L.molt(S, g) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
   <h3>Durante il campo</h3>
   <label>Chi segna gli eventi<select id="s10" name="segna">${op({ tutti: 'Ogni capo', admin: 'Solo chi gestisce la lobby' }, s.segna)}</select></label>
   <label class="riga"><input id="s11" name="aperta" type="checkbox" ${S.lobby.aperta ? 'checked' : ''}>Possono entrare nuovi capi</label>
@@ -210,9 +271,18 @@ const finitoMercato = () => `<h2>Mercato concluso</h2><p>${admin() ? 'Controlla 
 
 /* --- squadre e formazione --- */
 function squadre() {
-  const s = S.lobby.set, gioco = S.lobby.stato !== 'mercato', cl = L.classifica(S), me = chi();
-  const ord = [...cl].sort((a, b) => (b.id === me) - (a.id === me));
-  return `${gioco && s.formazione && S.lobby.stato === 'campo' ? formazione(me) : ''}<div class="griglia">${ord.map(c => `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
+  const s = S.lobby.set, gioco = S.lobby.stato !== 'mercato', cl = L.classifica(S), me = chi(), campo = S.lobby.stato === 'campo';
+  const ord = [...cl].sort((a, b) => (b.id === me) - (a.id === me)), posso = campo && S.capi.some(c => c.id === me) && L.rosaDi(S, me).length;
+  return `${gioco && s.formazione && campo ? formazione(me) : ''}${campo ? scambi(me) : ''}<div class="griglia">${ord.map(c => `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti', (a.storia || []).length && 'arrivato con uno scambio'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}${posso && c.id !== me ? `<button class="filo" data-a="scambia" data-v="${a.id}">Scambia</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
+}
+// Proposte di scambio che riguardano il capo
+function scambi(me) {
+  const ap = S.scambi.filter(x => x.stato === 'proposto' && (x.a === me || x.da === me)).sort((a, b) => b.ora - a.ora);
+  if (!ap.length) return '';
+  return `<h2>Scambi</h2><ul class="elenco">${ap.map(x => { const ok = L.scambioValido(S, x), dai = rag(acqR(x.dai)).nome, ric = rag(acqR(x.ricevi)).nome;
+    return x.a === me
+      ? `<li><span class="c"><b>${esc(capo(x.da).squadra)} ti propone ${esc(dai)} per ${esc(ric)}</b><small>${ok ? 'Se accetti, i punti fatti finora restano a chi li ha fatti.' : 'Non più valido: uno dei due ragazzi ha già cambiato squadra.'}</small></span>${ok ? `<button class="pieno" data-a="accetta" data-v="${x.id}">Accetta</button>` : ''}<button data-a="rifiuta" data-v="${x.id}">Rifiuta</button></li>`
+      : `<li><span class="c"><b>Hai proposto ${esc(dai)} per ${esc(ric)}</b><small>a ${esc(capo(x.a).squadra)}, in attesa${ok ? '' : '. Non più valido'}</small></span><button data-a="ritirasc" data-v="${x.id}">Ritira</button></li>`; }).join('')}</ul>`;
 }
 function formazione(me) {
   const s = S.lobby.set, g = L.giornoAperto(s), rosa = L.rosaDi(S, me);
@@ -227,31 +297,78 @@ function formazione(me) {
 }
 
 /* --- campo --- */
+const giocati = () => L.giorniCampo(S.lobby.set).filter(g => S.lobby.stato === 'finito' || g <= oggi());
+const speciale = () => { const m = L.molt(S, oggi()); return S.lobby.stato === 'campo' && m !== 1 ? `<p class="nota speciale"><b>Giornata speciale:</b> oggi i punti valgono ${{ 2: 'doppio', 3: 'il triplo', 0.5: 'la metà' }[m] || '×' + m}.</p>` : ''; };
 function prima() {
-  const { validi } = L.valuta(S), u = validi.at(-1), cl = L.classifica(S), fin = S.lobby.stato === 'finito', nr = S.ragazzi.length ? L.puntiRagazzi(S).slice(0, 5) : [];
-  const sq = u ? S.acquisti.filter(a => a.r === u.r).map(a => capo(a.pid).squadra) : [], v = cl.filter(c => c.pos === 1);
+  const { validi } = L.valuta(S), u = validi.at(-1), cl = L.classifica(S), fin = S.lobby.stato === 'finito', pr = S.ragazzi.length ? L.puntiRagazzi(S) : [], nr = pr.slice(0, 5);
+  const sq = u ? S.acquisti.filter(a => a.r === u.r).map(a => capo(L.proprietario(a, u.ora)).squadra) : [], v = cl.filter(c => c.pos === 1);
+  const gg = giocati(), g = gg.includes(ui.clg) ? ui.clg : '', vis = g ? L.classificaDel(S, g) : cl;
+  const podio = fin && pr.length >= 3 && pr[0].tot > 0 ? `<h2>Podio dei ragazzi</h2><ol class="podio">${[1, 0, 2].map(i => `<li class="p${i + 1}">${gui(pr[i])}<b>${esc(pr[i].nome)}</b><small>${esc(pr[i].sq)}</small>${segno(pr[i].tot)}<span class="g">${i + 1}</span></li>`).join('')}</ol>` : '';
   return `<section class="prima ${notte() ? 'notte' : ''}"><div>${fin && v.length ? `<h1>${esc(v.map(c => c.squadra).join(' e '))} ${v.length > 1 ? 'vincono' : 'vince'} il Fantacampo</h1><p>${pti(v[0].tot)} punti in ${S.lobby.set.giorni} giorni di campo.</p>`
-    : u ? `<h1>${esc(rag(u.r).nome)} ${esc(u.testo)}</h1><p>${segno(u.pt)}<span>per ${sq.length ? esc(sq.join(', ')) : 'nessuno: è rimasto senza squadra'}</span></p><small>${u.giorno === oggi() ? 'Oggi' : data(u.giorno, { weekday: 'long' })} alle ${oraDi(u.ora)}, segnato da ${esc(capo(u.da).nome)}</small>`
+    : u ? `<h1>${esc(rag(u.r).nome)} ${esc(u.testo)}</h1><p>${segno(u.pt * L.molt(S, u.giorno))}<span>per ${sq.length ? esc(sq.join(', ')) : 'nessuno: è rimasto senza squadra'}</span></p>${u.nota ? `<p class="citazione">“${esc(u.nota)}”</p>` : ''}<small>${u.giorno === oggi() ? 'Oggi' : data(u.giorno, { weekday: 'long' })} alle ${oraDi(u.ora)}, segnato da ${esc(capo(u.da).nome)}</small>`
     : `<h1>Il campo è iniziato</h1><p>Nessuno ha ancora combinato niente.</p>`}</div>${scena([...cl].sort((a, b) => a.id < b.id ? -1 : 1).map(c => ({ tot: c.tot, col: coloriDi(c, S.capi) })), notte(), false, pc.matches)}</section>
-  ${due(`<h2>Classifica</h2><ol class="elenco class">${cl.map(c => `<li class="${c.pos === 1 ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, c.pos === 1 ? 54 : 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${c.oggi ? `, oggi ${c.oggi > 0 ? '+' : ''}${pti(c.oggi)}` : ''}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
-  <div class="fila"><button data-a="copiaclass">Copia per WhatsApp</button></div>`, `<h2>I ragazzi più in forma</h2><ol class="elenco">${nr.map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${segno(r.tot)}</li>`).join('')}</ol>`)}`;
+  ${speciale()}${due(`<h2>Classifica${g ? ` di ${esc(data(g, { weekday: 'long', day: 'numeric' }))}` : ''}</h2>${gg.length > 1 || (gg.length && fin) ? `<label>Mostra<select id="clg" data-c="clg"><option value="">Tutto il campo</option>${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Solo oggi' : 'Solo ' + data(x, { weekday: 'long', day: 'numeric' })}</option>`).join('')}</select></label>` : ''}
+  <ol class="elenco class">${vis.map(c => `<li class="${c.pos === 1 && (!g || c.tot) ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, c.pos === 1 ? 54 : 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${!g && c.oggi ? `, oggi ${c.oggi > 0 ? '+' : ''}${pti(c.oggi)}` : ''}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
+  <div class="fila"><button data-a="copiaclass">Copia per WhatsApp</button><button data-a="resoconto">${icona('scarica')}Immagine della classifica</button></div>`, `${podio}<h2>I ragazzi più in forma</h2><ol class="elenco">${nr.map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${segno(r.tot)}</li>`).join('')}</ol>`)}`;
 }
 const possoSegnare = () => S.lobby.stato === 'campo' && S.capi.some(c => c.id === S.pid) && (admin() || S.lobby.set.segna === 'tutti');
 function segna() {
   if (!possoSegnare()) return `<h2>Segna un evento</h2><p>${S.lobby.stato === 'finito' ? 'Il campo è chiuso.' : 'In questa partita segna solo chi gestisce la lobby.'}</p>`;
   const gg = L.giorniCampo(S.lobby.set).filter(g => g <= oggi()), g = ui.giorno ||= gg.at(-1) || oggi(), fuori = !gg.length;
-  return due(`<h2>Chi è stato?</h2>${fuori ? '<p class="nota">Il campo non è ancora cominciato secondo le date: quello che segni conta da oggi.</p>' : ''}
+  const sqs = [...new Set(S.ragazzi.map(r => r.sq).filter(Boolean))].sort();
+  const mio = [...S.eventi].filter(e => e.da === S.pid && e.creato && !e.annullato && Date.now() - e.creato < 18e5).sort((a, b) => b.creato - a.creato)[0];
+  const insieme = mio ? S.eventi.filter(e => e.da === S.pid && e.creato === mio.creato && !e.annullato) : [];
+  return `${speciale()}${mio ? `<p class="nota ultimo"><span>Ultimo che hai segnato: <b>${esc(insieme.map(e => rag(e.r).nome).join(', '))}</b> ${esc(reg(mio.regola).testo)}, alle ${oraDi(mio.creato)}</span><button class="filo" data-a="annullaultimo" data-v="${mio.creato}">Annulla</button></p>` : ''}` + due(`<h2>Chi è stato?</h2>${fuori ? '<p class="nota">Il campo non è ancora cominciato secondo le date: quello che segni conta da oggi.</p>' : ''}
+  ${sqs.length ? `<h3>Tutta la squadriglia</h3><div class="scelte">${sqs.map(q => { const tutti = S.ragazzi.filter(r => r.sq === q); return `<button data-a="selsq" data-v="${esc(q)}" aria-pressed="${tutti.every(r => ui.sel.includes(r.id))}">${gui(tutti[0])}${esc(q)}</button>`; }).join('')}</div><h3>Oppure uno per uno</h3>` : ''}
   <div class="scelte">${perNome().map(r => `<button data-a="sel" data-v="${r.id}" aria-pressed="${ui.sel.includes(r.id)}">${esc(r.nome)}</button>`).join('')}</div>
   ${gg.length > 1 ? `<label>Giorno<select id="gg" data-c="giorno">${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Oggi' : data(x)}</option>`).join('')}</select></label>` : ''}`, `<h2>Cosa ha combinato?</h2><div class="fissa">${ui.sel.length ? esc(ui.sel.map(r => rag(r).nome).join(', ')) + '…' : 'Scegli prima uno o più ragazzi'}</div>
+  <label>Nota, se vuoi<input id="nota" maxlength="80" autocomplete="off" placeholder="durante il gioco notturno"></label>
   <div class="regole">${regoleOrd().map(r => `<button data-a="evento" data-v="${r.id}" ${ui.sel.length ? '' : 'disabled'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`).join('')}</div>`, 'fermo');
 }
 function diario() {
   const { superati } = L.valuta(S), dop = L.doppioni(S), gg = {};
-  [...S.eventi].sort((a, b) => b.ora - a.ora).forEach(e => (gg[e.giorno] ||= []).push(e));
-  const k = Object.keys(gg).sort().reverse();
-  return k.length ? `<div class="stretta">${k.map(g => `<h2>${g === oggi() ? 'Oggi' : data(g).replace(/^./, x => x.toUpperCase())}</h2><ul class="elenco">${gg[g].map(e => { const r = reg(e.regola), no = e.annullato || superati.has(e.id);
+  // Eventi e scambi fatti, insieme, dal più recente
+  const voci = [...S.eventi.map(e => ({ e, t: e.ora, g: e.giorno })), ...S.scambi.filter(x => x.stato === 'accettato').map(x => ({ x, t: x.fine, g: L.giornoDi(new Date(x.fine)) }))];
+  voci.sort((a, b) => b.t - a.t).forEach(v => (gg[v.g] ||= []).push(v));
+  const k = Object.keys(gg).sort().reverse(), stat = S.eventi.length ? '<div class="fila"><button data-a="vai" data-v="statistiche">Statistiche del campo</button></div>' : '';
+  const riga = ({ e, x }) => {
+    if (x) return `<li class="scambio"><span class="c"><span><strong>Scambio:</strong> ${esc(rag(acqR(x.dai)).nome)} va a ${esc(capo(x.a).squadra)}, ${esc(rag(acqR(x.ricevi)).nome)} va a ${esc(capo(x.da).squadra)}</span><small>${oraDi(x.fine)}</small></span></li>`;
+    const r = reg(e.regola), no = e.annullato || superati.has(e.id), m = L.molt(S, e.giorno);
     const n = e.annullato ? ', annullato' : superati.has(e.id) ? ', non vale: qualcuno è arrivato prima' : dop.has(e.id) ? ', <b class="giu">forse già segnato da un altro capo</b>' : '';
-    return `<li><span class="c"><span class="${no ? 'x' : ''}"><strong>${esc(rag(e.r).nome)}</strong> ${esc(r.testo)}</span><small>${oraDi(e.ora)}, ${esc(capo(e.da).nome)}${n}</small></span>${no ? '' : segno(+r.pt)}${admin() || e.da === S.pid ? `<button class="filo" data-a="annulla" data-v="${e.id}">${e.annullato ? 'Ripristina' : 'Annulla'}</button>` : ''}</li>`; }).join('')}</ul>`).join('')}</div>` : '<h2>Diario vuoto</h2><p>Gli eventi segnati compaiono qui, giorno per giorno, con il nome di chi li ha segnati.</p>';
+    return `<li><span class="c"><span class="${no ? 'x' : ''}"><strong>${esc(rag(e.r).nome)}</strong> ${esc(r.testo)}</span>${e.nota ? `<small class="citazione">“${esc(e.nota)}”</small>` : ''}<small>${oraDi(e.ora)}, ${esc(capo(e.da).nome)}${n}</small></span>${no ? '' : segno(+r.pt * m)}${admin() || e.da === S.pid ? `<button class="filo" data-a="annulla" data-v="${e.id}">${e.annullato ? 'Ripristina' : 'Annulla'}</button>` : ''}</li>`;
+  };
+  return k.length ? `<div class="stretta">${stat}${k.map(g => `<h2>${g === oggi() ? 'Oggi' : data(g).replace(/^./, x => x.toUpperCase())}${L.molt(S, g) !== 1 ? ` <small class="tenue">${MOLT[L.molt(S, g)]}</small>` : ''}</h2><ul class="elenco">${gg[g].map(riga).join('')}</ul>`).join('')}</div>` : '<h2>Diario vuoto</h2><p>Gli eventi segnati compaiono qui, giorno per giorno, con il nome di chi li ha segnati.</p>';
+}
+
+/* --- statistiche --- */
+function grafico() {
+  const { giorni, serie } = L.andamento(S, S.lobby.stato === 'finito' ? '9999' : oggi());
+  if (giorni.length < 2) return '<p class="tenue">Il grafico compare dal secondo giorno di campo.</p>';
+  // Sul telefono il disegno è più stretto, così le scritte restano leggibili
+  const largo = pc.matches, W = largo ? 640 : 360, H = largo ? 280 : 250, ml = 34, mr = largo ? 150 : 122, mt = 14, mb = 30, corto = largo ? 18 : 10, vals = Object.values(serie).flat(), lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+  const x = i => ml + (W - ml - mr) * i / (giorni.length - 1), y = v => mt + (H - mt - mb) * (hi - v) / (hi - lo || 1);
+  const passo = Math.max(1, Math.ceil((hi - lo) / 5 / 5) * 5), tacche = []; for (let v = Math.ceil(lo / passo) * passo; v <= hi; v += passo) tacche.push(v);
+  // Etichette in fondo alle linee, spostate quanto basta per non sovrapporsi
+  const fine = S.capi.map(c => ({ c, v: serie[c.id].at(-1), yy: y(serie[c.id].at(-1)) })).sort((a, b) => a.yy - b.yy);
+  for (let i = 1; i < fine.length; i++) if (fine[i].yy - fine[i - 1].yy < 16) fine[i].yy = fine[i - 1].yy + 16;
+  const linee = S.capi.map(c => { const [a] = coloriDi(c, S.capi), d = serie[c.id].map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+    return `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/><path d="${d}" fill="none" stroke="${a}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${serie[c.id].map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="9" fill="transparent"><title>${esc(c.squadra)}, ${esc(data(giorni[i], { weekday: 'short', day: 'numeric' }))}: ${pti(v)} punti</title></circle>`).join('')}`; }).join('');
+  return `<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Punti di ogni squadra giorno per giorno">
+  ${tacche.map(v => `<line x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--ink)" stroke-opacity="${v === 0 ? .45 : .12}"/><text x="${ml - 8}" y="${y(v) + 4}" text-anchor="end">${pti(v)}</text>`).join('')}
+  ${giorni.map((g, i) => `<text x="${x(i)}" y="${H - 10}" text-anchor="middle">${esc(data(g, { day: 'numeric' }))}</text>`).join('')}
+  ${linee}${fine.map(f => `<text x="${W - mr + 10}" y="${f.yy + 4}" class="et">${esc(f.c.squadra.length > corto ? f.c.squadra.slice(0, corto - 1) + '…' : f.c.squadra)} ${pti(f.v)}</text>`).join('')}</svg>`;
+}
+function statistiche() {
+  const st = L.statistiche(S), mx = Math.max(1, ...st.perCapo.map(c => c.n)), me = Math.max(1, ...st.perEvento.map(r => r.n)), { giorni, serie } = L.andamento(S, S.lobby.stato === 'finito' ? '9999' : oggi());
+  const barra = (n, m) => `<span class="barra"><i style="width:${Math.max(2, 100 * n / m)}%"></i></span><span class="num">${n}</span>`;
+  return `<div class="stretta"><div class="fila"><button data-a="vai" data-v="diario">Torna al diario</button></div>
+  <h2>Statistiche</h2><div class="cifre"><div><span class="g">${st.totale}</span><small>eventi che valgono</small></div><div><span class="g">${giorni.length}</span><small>giorni di campo</small></div><div><span class="g">${S.scambi.filter(x => x.stato === 'accettato').length}</span><small>scambi</small></div></div>
+  <h3>Punti giorno per giorno</h3>${grafico()}
+  <ul class="legenda">${S.capi.map(c => `<li>${faz(c, 24)}${esc(c.squadra)}</li>`).join('')}</ul>
+  ${giorni.length ? `<details><summary>Vedi i numeri</summary><div class="tabella"><table><thead><tr><th>Squadra</th>${giorni.map(g => `<th>${esc(data(g, { weekday: 'short', day: 'numeric' }))}</th>`).join('')}</tr></thead><tbody>${S.capi.map(c => `<tr><th>${esc(c.squadra)}</th>${serie[c.id].map(v => `<td>${pti(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>` : ''}
+  <h3>Chi segna di più</h3><ul class="elenco barre">${st.perCapo.map(c => `<li>${faz(c, 32)}<span class="c"><b>${esc(c.nome)}</b></span>${barra(c.n, mx)}</li>`).join('')}</ul>
+  <h3>Gli eventi più frequenti</h3>${st.perEvento.length ? `<ul class="elenco barre">${st.perEvento.slice(0, 8).map(r => `<li><span class="c"><b>${esc(r.testo)}</b></span>${barra(r.n, me)}</li>`).join('')}</ul>` : '<p class="tenue">Ancora nessuno.</p>'}</div>`;
 }
 
 /* ---------- azioni ---------- */
@@ -262,14 +379,18 @@ const AZ = {
   async rientra(v) { const e = ui.entra; dimentica(e.codice); await A.scrivi(`lobby/${e.codice}/accessi/${A.uid}`, { pid: v }); await A.scrivi(`lobby/${e.codice}/capi/${v}`, { aperto: false, uid: A.uid }, true); await apri(e.codice, 'condivisa'); },
   copialink: () => copia(`Entra nel Fantacampo: ${location.origin}${location.pathname}?l=${S.codice}\nCodice: ${S.codice}`),
   copiaclass: () => copia(`*Fantacampo, ${S.lobby.nome}*\n` + L.classifica(S).map(c => `${c.pos}. ${c.squadra} (${c.nome}): ${pti(c.tot)}`).join('\n')),
-  async nuovocapo() { const d = await dialogo('<h3>Aggiungi un capo</h3><p class="tenue">Potrà collegare il suo telefono più avanti, scegliendo il suo nome all’ingresso.</p><label>Nome<input name="nome" required maxlength="24"></label><label>Squadra<input name="squadra" required maxlength="28"></label>', 'Aggiungi'); if (d) scrivi('capi/' + id(), { nome: d.nome.trim(), squadra: d.squadra.trim(), aperto: true, ...tinta(S.capi.length) }); },
+  async nuovocapo() { const d = await dialogo(`<h3>Aggiungi un capo</h3><p class="tenue">Potrà collegare il suo telefono più avanti, scegliendo il suo nome all’ingresso.</p><label>Nome<input name="nome" required maxlength="24"></label><label>Squadra${conDado('<input name="squadra" required maxlength="28">')}</label>`, 'Aggiungi'); if (d) scrivi('capi/' + id(), { nome: d.nome.trim(), squadra: d.squadra.trim(), aperto: true, ...tinta(S.capi.length) }); },
   async capo(v) {
     const c = capo(v), ad = admin(), g = !!S.lobby.admins[v], suo = v === S.pid, ho = host();
-    const d = await dialogo(`<h3>${esc(c.nome)}</h3><label>Nome<input name="nome" required maxlength="24" value="${esc(c.nome)}"></label><label>Squadra<input name="squadra" required maxlength="28" value="${esc(c.squadra)}"></label><div class="due"><label>Fazzolettone<input type="color" name="col1" value="${coloriDi(c, S.capi)[0]}"></label><label>Bordo<input type="color" name="col2" value="${coloriDi(c, S.capi)[1]}"></label></div>${A.tipo === 'condivisa' && (ad || suo) ? `<label class="riga"><input type="checkbox" name="aperto" ${c.aperto ? 'checked' : ''}>${suo ? 'Cambia telefono: rientra da un altro dispositivo' : 'Cambia telefono: può rientrare da un altro'}</label>` : ''}${ad && !suo ? `${ho ? `<label class="riga"><input type="checkbox" name="admin" ${g ? 'checked' : ''}>Gestisce la lobby</label>` : g ? '<p class="tenue">Gestisce la lobby. Solo l’host può cambiarlo.</p>' : ''}<label class="riga"><input type="checkbox" name="via">Togli dalla partita, con la sua squadra</label>` : ''}`, 'Salva');
+    const d = await dialogo(`<h3>${esc(c.nome)}</h3><label>Nome<input name="nome" required maxlength="24" value="${esc(c.nome)}"></label><label>Squadra${conDado(`<input name="squadra" required maxlength="28" value="${esc(c.squadra)}">`)}</label><div class="due"><label>Fazzolettone<input type="color" name="col1" value="${coloriDi(c, S.capi)[0]}"></label><label>Bordo<input type="color" name="col2" value="${coloriDi(c, S.capi)[1]}"></label></div>${A.tipo === 'condivisa' && (ad || suo) ? `<label class="riga"><input type="checkbox" name="aperto" ${c.aperto ? 'checked' : ''}>${suo ? 'Cambia telefono: rientra da un altro dispositivo' : 'Cambia telefono: può rientrare da un altro'}</label><label class="riga"><input type="checkbox" name="codice">Crea un codice di rientro per un altro telefono</label>` : ''}${ad && !suo ? `${ho ? `<label class="riga"><input type="checkbox" name="admin" ${g ? 'checked' : ''}>Gestisce la lobby</label>` : g ? '<p class="tenue">Gestisce la lobby. Solo l’host può cambiarlo.</p>' : ''}<label class="riga"><input type="checkbox" name="via">Togli dalla partita, con la sua squadra</label>` : ''}`, 'Salva');
     if (!d || !S) return;
     if (d.via) { if (g && !ho) return errore('Solo l’host può togliere chi gestisce la lobby.'); if (g) scrivi('', { admins: { [v]: false } }, true); if (c.uid) togli('accessi/' + c.uid); S.acquisti.filter(a => a.pid === v).forEach(a => togli('acquisti/' + a.id)); togli('capi/' + v); return; }
     scrivi('capi/' + v, { nome: d.nome.trim(), squadra: d.squadra.trim(), col1: d.col1, col2: d.col2, ...(A.tipo === 'condivisa' && (ad || suo) ? { aperto: !!d.aperto } : {}) }, true);
     if (ho && !suo && !!d.admin !== g) scrivi('', { admins: { [v]: !!d.admin } }, true);
+    if (d.codice && A.tipo === 'condivisa') {
+      const k = casuale(8); scrivi('rientri/' + k, { pid: v, scade: Date.now() + 6e5 });
+      await dialogo(`<h3>Codice di rientro</h3><p>Sull’altro telefono apri il Fantacampo, inserisci il codice della lobby <b>${esc(S.codice)}</b> e poi questo:</p><div class="g codice piccolo">${k.slice(0, 4)}-${k.slice(4)}</div><p class="tenue">Vale 10 minuti e una volta sola. Il telefono che usi ora resta collegato.</p>`, 'Fatto', true);
+    }
   },
   async stato(v) {
     const s = S.lobby.set, r = S.ragazzi.length, posti = S.capi.length * s.rosa;
@@ -342,23 +463,74 @@ const AZ = {
     if (gia.length && !await dialogo(`<h3>Già segnato</h3><p>${esc(gia.map(x => rag(x).nome).join(', '))} ${esc(r.testo)}: c’è già in questo giorno. È successo di nuovo?</p>`, 'Segna ancora')) return;
     // Per un giorno passato si usa la fine di quel giorno, così non scavalca chi è stato segnato allora
     const [a, m, d] = g.split('-').map(Number), t = g === oggi() ? Date.now() : new Date(a, m - 1, d, 23, 59).getTime();
-    const nuovi = sel.map((x, i) => [id(), { r: x, regola: v, giorno: g, ora: t + i, da: S.pid }]);
+    const ne = $('#nota'), nota = (ne?.value || '').trim().slice(0, 80), creato = Date.now();
+    const nuovi = sel.map((x, i) => [id(), { r: x, regola: v, giorno: g, ora: t + i, da: S.pid, creato, ...(nota ? { nota } : {}) }]);
+    if (ne) { ne.value = ''; ne.dataset.mosso = ''; }
     nuovi.forEach(([k, e]) => scrivi('eventi/' + k, e)); ui.sel = []; disegna(); scrollTo(0, 0);
     avviso(`Segnato: ${sel.map(x => rag(x).nome).join(', ')} ${r.testo}.`, () => nuovi.forEach(([k]) => scrivi('eventi/' + k, { annullato: true, da: S.pid }, true)));
   },
   annulla(v) { const e = S.eventi.find(x => x.id === v); scrivi('eventi/' + v, { annullato: !e.annullato }, true); },
+  annullaultimo(v) { const ev = S.eventi.filter(e => e.da === S.pid && String(e.creato) === v && !e.annullato); ev.forEach(e => scrivi('eventi/' + e.id, { annullato: true }, true)); avviso('Annullato.', () => ev.forEach(e => scrivi('eventi/' + e.id, { annullato: false }, true))); },
+  selsq(v) { const ids = S.ragazzi.filter(r => r.sq === v).map(r => r.id), tutti = ids.every(x => ui.sel.includes(x)); ui.sel = tutti ? ui.sel.filter(x => !ids.includes(x)) : [...new Set([...ui.sel, ...ids])]; disegna(); },
+  async scambia(v) {
+    const loro = S.acquisti.find(a => a.id === v), me = chi(), mie = L.rosaDi(S, me);
+    if (!loro || !mie.length) return;
+    const doppio = mie.some(a => a.r === loro.r);
+    if (doppio) return errore(`${rag(loro.r).nome} è già nella tua squadra.`);
+    const d = await dialogo(`<h3>Scambio con ${esc(capo(loro.pid).squadra)}</h3><p>Vuoi <b>${esc(rag(loro.r).nome)}</b>. In cambio dai:</p><label>Il tuo ragazzo<select name="dai">${mie.map(a => `<option value="${a.id}">${esc(rag(a.r).nome)}</option>`).join('')}</select></label><p class="tenue">${esc(capo(loro.pid).nome)} deve accettare. I punti fatti finora restano a chi li ha fatti.</p>`, 'Proponi');
+    if (!d || !S) return;
+    if (S.acquisti.some(a => a.pid === loro.pid && a.r === acqR(d.dai))) return errore(`${capo(loro.pid).squadra} ha già ${rag(acqR(d.dai)).nome}.`);
+    scrivi('scambi/' + id(), { da: me, a: loro.pid, dai: d.dai, ricevi: v, stato: 'proposto', ora: Date.now() }); avviso('Proposta inviata.');
+  },
+  accetta(v) {
+    const x = S.scambi.find(q => q.id === v); if (!x) return;
+    if (!L.scambioValido(S, x)) return errore('Lo scambio non è più valido.');
+    const fine = Date.now(); tentati.add(v);
+    scrivi('scambi/' + v, { stato: 'accettato', fine }, true);
+    for (const [k, val] of L.dopoScambio(S, x, v, fine)) scrivi('acquisti/' + k, val, true);
+    avviso(`Scambio fatto: ${rag(acqR(x.ricevi)).nome} va a ${capo(x.da).squadra}.`);
+  },
+  rifiuta: v => scrivi('scambi/' + v, { stato: 'rifiutato', fine: Date.now() }, true),
+  ritirasc: v => scrivi('scambi/' + v, { stato: 'ritirato', fine: Date.now() }, true),
+  async avvisi(v) {
+    if (v === '1') { const p = await Notification.requestPermission(); if (p !== 'granted') { disegna(); return errore('Senza il permesso del browser gli avvisi non arrivano.'); } localStorage.setItem(AVV, '1'); avviso('Avvisi attivi su questo telefono.'); }
+    else { localStorage.removeItem(AVV); avviso('Avvisi spenti.'); }
+    disegna();
+  },
+  async copialobby() {
+    const me = capo(S.pid), d = await dialogo(`<h3>Nuova lobby</h3><p class="tenue">Copia impostazioni ed eventi. Le date del campo vanno rimesse.</p><label>Nome del campo<input name="nome" required maxlength="40" placeholder="Campo estivo ${new Date().getFullYear() + 1}"></label><label class="riga"><input type="checkbox" name="rag">Copia anche i ragazzi</label>`, 'Crea');
+    if (!d || !S) return;
+    const vecchio = S, dove = A.tipo;
+    await nuovaLobby({ nome: d.nome.trim(), capo: me.nome, squadra: me.squadra, col: { col1: me.col1 || coloriDi(me, vecchio.capi)[0], col2: me.col2 || coloriDi(me, vecchio.capi)[1] }, dove,
+      set: { ...vecchio.lobby.set, inizio: '', molt: {} }, regole: vecchio.regole.map(r => ({ testo: r.testo, pt: +r.pt, freq: r.freq, n: r.n ?? 0 })),
+      ragazzi: d.rag ? vecchio.ragazzi.map(r => ({ nome: r.nome, sq: r.sq || '', prezzo: r.prezzo ?? 10 })) : [] });
+    avviso('Nuova lobby creata. Imposta le date del campo.');
+  },
+  resoconto: () => resoconto(),
   tit(v) { const m = S.lobby.set.titolari; if (ui.tit.includes(v)) { ui.tit = ui.tit.filter(x => x !== v); if (ui.cap === v) ui.cap = null; } else if (ui.tit.length < m) ui.tit.push(v); else return avviso(`Hai già ${m} titolari: togline uno prima.`); disegna(); },
   cap(v) { ui.cap = v; disegna(); },
   salvaform() { const g = L.giornoAperto(S.lobby.set), me = chi(); if (!g || ui.fk !== me + g) { disegna(); return errore('Il tempo per questa giornata è scaduto: controlla la formazione e salva di nuovo.'); } scrivi(`formazioni/${me}_${g}`, { pid: me, giorno: g, tit: ui.tit, cap: ui.cap || null, ora: Date.now() }); avviso('Formazione salvata.'); },
 };
+// Crea una lobby: da zero oppure copiando impostazioni, eventi e ragazzi di un'altra
+async function nuovaLobby({ nome, capo: n, squadra, dove, set = L.IMPOSTAZIONI, regole = L.EVENTI_BASE.map(([testo, pt, freq], i) => ({ testo, pt, freq, n: i })), ragazzi = [], col = tinta(0) }) {
+  chiudi(); A = dove === 'condivisa' ? await remoto() : locale(); const c = casuale(6), u = A.uid;
+  await A.scrivi('lobby/' + c, { nome, admins: { [u]: true }, host: u, stato: 'preparazione', aperta: true, ordine: [], set });
+  await A.scrivi(`lobby/${c}/accessi/${u}`, { pid: u });
+  await A.scrivi(`lobby/${c}/capi/${u}`, { nome: n, squadra, uid: u, ...col });
+  await Promise.all(regole.map((r, i) => A.scrivi(`lobby/${c}/regole/e${i}`, r)));
+  await Promise.all(ragazzi.map(r => A.scrivi(`lobby/${c}/ragazzi/${id()}`, r)));
+  await apri(c, A.tipo);
+}
 const FORM = {
-  async crea(d) {
-    A = condivisa ? await remoto() : locale(); const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = Array.from(crypto.getRandomValues(new Uint8Array(6)), x => abc[x % 32]).join(''), u = A.uid;
-    await A.scrivi('lobby/' + c, { nome: d.nome.trim(), admins: { [u]: true }, host: u, stato: 'preparazione', aperta: true, ordine: [], set: L.IMPOSTAZIONI });
-    await A.scrivi(`lobby/${c}/accessi/${u}`, { pid: u });
-    await A.scrivi(`lobby/${c}/capi/${u}`, { nome: d.capo.trim(), squadra: d.squadra.trim(), uid: u, ...tinta(0) });
-    await Promise.all(L.EVENTI_BASE.map(([testo, pt, freq], n) => A.scrivi(`lobby/${c}/regole/e${n}`, { testo, pt, freq, n })));
-    await apri(c, A.tipo);
+  crea: d => nuovaLobby({ nome: d.nome.trim(), capo: d.capo.trim(), squadra: d.squadra.trim(), dove: condivisa ? 'condivisa' : 'locale' }),
+  async codice(d) {
+    const c = ui.entra.codice, k = d.k.toUpperCase().replace(/[^A-Z0-9]/g, ''), r = k.length === 8 && await A.leggi(`lobby/${c}/rientri/${k}`);
+    if (!r || r.scade < Date.now()) return errore('Codice sbagliato o scaduto: creane uno nuovo dal telefono vecchio.');
+    dimentica(c);
+    await A.scrivi(`lobby/${c}/accessi/${A.uid}`, { pid: r.pid, codice: k });
+    await A.scrivi(`lobby/${c}/capi/${r.pid}`, { aperto: false, uid: A.uid }, true);
+    A.togli(`lobby/${c}/rientri/${k}`).catch(() => {});
+    await apri(c, 'condivisa'); avviso('Sei rientrato da questo telefono.');
   },
   async cerca(d) {
     const c = d.cod.trim().toUpperCase(); A = await remoto(); const l = await A.leggi('lobby/' + c);
@@ -372,6 +544,8 @@ const FORM = {
     for (const n of ['inizio', 'mercato', 'blocco', 'segna']) if (usa(n)) s[n] = d[n];
     for (const n of ['giorni', 'rosa', 'crediti', 'titolari']) if (usa(n)) s[n] = +d[n];
     for (const n of ['formazione', 'capitano']) if (usa(n)) s[n] = !!d[n];
+    // Si scrivono tutti i giorni, anche quelli normali: il salvataggio unisce le mappe e non toglierebbe un giorno
+    s.molt = { ...(s.molt || {}) }; for (const k in d) if (k.startsWith('m_')) s.molt[k.slice(2)] = +d[k];
     if (s.formazione && s.titolari > s.rosa) return errore('I titolari non possono essere più dei ragazzi per squadra.');
     if (s.mercato === 'asta' && s.crediti < s.rosa) return errore('Serve almeno un credito per ogni ragazzo della squadra.');
     scrivi('', { nome: d.nome.trim(), aperta: !!d.aperta, set: s }, true); ui.vista = 'lobby'; disegna(); avviso('Impostazioni salvate.');
@@ -383,14 +557,49 @@ const FORM = {
   },
   regola(d, f) { scrivi('regole/' + id(), { testo: d.testo.trim(), pt: +d.pt, freq: d.freq, n: Date.now() }); f.reset(); f.querySelectorAll('[data-mosso]').forEach(e => e.dataset.mosso = ''); },
 };
+// Immagine della classifica da mandare sul gruppo dei capi: un SVG con i caratteri dentro, passato a PNG
+const base64 = async u => { const b = new Uint8Array(await (await fetch(u)).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t); };
+async function resoconto() {
+  avviso('Preparo l’immagine…');
+  const cl = L.classifica(S), fin = S.lobby.stato === 'finito', pr = S.ragazzi.length ? L.puntiRagazzi(S).slice(0, 3) : [], W = 1080, top = 560;
+  const righe = cl.slice(0, 10), H = top + 170 + righe.length * 92 + (pr.length ? 190 : 40) + 70;
+  const [lo, ar] = await Promise.all([base64('londrina.woff2'), base64('archivo.woff2')]).catch(() => ['', '']);
+  const sc = scena([...cl].sort((a, b) => a.id < b.id ? -1 : 1).map(c => ({ tot: c.tot, col: coloriDi(c, S.capi) })), false, true, false).replace('<svg class="scena"', `<svg x="0" y="0" width="${W}" height="${top}"`).replace('var(--cielo)', '#9fd3ee');
+  const fz = (c, x, y, l) => faz(c, l).replace('<svg class="fazz"', `<svg x="${x}" y="${y}"`);
+  const t = (x, y, testo, st) => `<text x="${x}" y="${y}" ${st}>${esc(testo)}</text>`, L1 = 'font-family="Londrina" font-weight="900"', A1 = 'font-family="Archivo"';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>@font-face{font-family:Londrina;src:url(data:font/woff2;base64,${lo})}@font-face{font-family:Archivo;src:url(data:font/woff2;base64,${ar})}</style>
+  <rect width="${W}" height="${H}" fill="#e3efd3"/><rect width="${W}" height="${top}" fill="#9fd3ee"/>${sc}
+  <rect y="${top}" width="${W}" height="14" fill="#f5c12e"/>
+  ${t(60, top + 92, S.lobby.nome, `${L1} font-size="64" fill="#12331f"`)}${t(60, top + 136, fin ? 'Classifica finale del Fantacampo' : `Classifica dopo ${giocati().length} giorni di campo`, `${A1} font-size="30" fill="#41604b"`)}
+  ${righe.map((c, i) => { const y = top + 170 + i * 92; return `${c.pos === 1 ? `<rect x="40" y="${y}" width="${W - 80}" height="84" rx="14" fill="#f5c12e"/>` : `<line x1="60" x2="${W - 60}" y1="${y + 88}" y2="${y + 88}" stroke="#12331f55" stroke-width="2" stroke-dasharray="6 6"/>`}
+    ${t(74, y + 58, c.pos, `${L1} font-size="40" fill="#12331f"`)}${fz(c, 120, y + 14, 56)}${t(196, y + 44, c.squadra, `${L1} font-size="38" fill="#12331f"`)}${t(196, y + 74, c.nome, `${A1} font-size="24" fill="#41604b"`)}${t(W - 70, y + 58, pti(c.tot), `${L1} font-size="46" fill="#12331f" text-anchor="end"`)}`; }).join('')}
+  ${pr.length ? `${t(60, H - 210, 'I ragazzi più in forma', `${L1} font-size="40" fill="#12331f"`)}${pr.map((r, i) => t(60, H - 160 + i * 40, `${i + 1}. ${r.nome}${r.sq ? ' (' + r.sq + ')' : ''}: ${pti(r.tot)}`, `${A1} font-size="28" fill="#12331f"`)).join('')}` : ''}
+  ${t(W - 60, H - 34, 'Fantacampo', `${L1} font-size="30" fill="#1c5631" text-anchor="end"`)}</svg>`;
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await img.decode();
+  const cv = Object.assign(document.createElement('canvas'), { width: W, height: H }); cv.getContext('2d').drawImage(img, 0, 0);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')), nome = `Fantacampo ${S.lobby.nome}.png`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+  const file = new File([blob], nome, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: S.lobby.nome }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  window.__ultimoResoconto = svg; avviso('Immagine scaricata.');
+}
 const guasto = e => { console.error(e); errore(/network|offline|unavailable/.test(e.code || e.message) ? 'Serve la rete per questo passaggio: riprova quando prende.' : /permission/.test(e.code) ? 'Accesso negato. Controlla codice e ingressi aperti.' : /operation-not-allowed|configuration-not-found/.test(e.code) ? 'Attiva l’accesso anonimo in Firebase Authentication.' : e.message); };
 app.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; try { await AZ[b.dataset.a](b.dataset.v, b); } catch (x) { guasto(x); } });
 app.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, b = f.querySelector('button:not([type=button])'); b.disabled = true; try { await FORM[f.dataset.f](Object.fromEntries(new FormData(f)), f); } catch (x) { guasto(x); } b.disabled = false; });
 app.addEventListener('input', e => e.target.dataset.mosso = 1);
+// Il dado propone un nome di squadra, nella pagina e nei riquadri
+document.addEventListener('click', e => { const b = e.target.closest('[data-dado]'); if (!b) return; e.preventDefault(); const i = b.parentElement.querySelector('input'), altri = NOMI.filter(n => n !== i.value); i.value = altri[Math.random() * altri.length | 0]; i.dataset.mosso = 1; });
 app.addEventListener('change', e => { const c = e.target.dataset.c; if (c) { ui[c] = e.target.value; e.target.dataset.mosso = ''; disegna(); } });
 addEventListener('online', disegna); addEventListener('offline', disegna);
 // A mezzanotte o all'ora di blocco la pagina si aggiorna da sola
-setInterval(() => { if (S && !$('#dialogo').open) { const g = oggi(); if (ui.ieri && ui.ieri !== g) ui.giorno = null; ui.ieri = g; disegna(); } }, 60000);
+setInterval(() => { if (S && !$('#dialogo').open) { const g = oggi(); if (ui.ieri && ui.ieri !== g) ui.giorno = null; ui.ieri = g; disegna(); } promemoria(); }, 60000);
+// Mezz'ora prima del blocco della formazione, una volta al giorno
+function promemoria() {
+  if (!pronto() || S.lobby.stato !== 'campo' || !S.lobby.set.formazione || !S.capi.some(c => c.id === S.pid)) return;
+  const g = L.giornoAperto(S.lobby.set), k = 'fantacampo-prom-' + S.codice + g; if (g !== oggi()) return;
+  const manca = new Date(`${g}T${S.lobby.set.blocco}:00`) - Date.now();
+  if (manca > 0 && manca <= 18e5 && !localStorage.getItem(k)) { localStorage.setItem(k, 1); notifica(S.lobby.nome, `Mancano ${Math.ceil(manca / 6e4)} minuti al blocco della formazione.`, 'formazione'); }
+}
 
 disegna();
 const ultima = mem.get()[0];
