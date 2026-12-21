@@ -87,9 +87,10 @@ service cloud.firestore {
             && acq(resource.data.dai).pid == resource.data.da && acq(resource.data.ricevi).pid == resource.data.a));
         allow delete: if admin();
       }
+      // Il codice lo crea il capo per sé, o chi gestisce per un altro capo. Per l'host solo l'host.
       match /rientri/{k} {
         allow get: if request.auth != null;
-        allow create: if dentro() && (request.resource.data.pid == io() || admin()) && k.size() >= 8
+        allow create: if dentro() && (request.resource.data.pid == io() || (admin() && request.resource.data.pid != ospite())) && k.size() >= 8
           && request.resource.data.scade is int && request.resource.data.scade <= request.time.toMillis() + 900000;
         allow delete: if dentro() && (resource.data.pid == io() || admin());
       }

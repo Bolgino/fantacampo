@@ -163,3 +163,5 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:700;min-height:44px;d
 .tabella{overflow-x:auto}table{border-collapse:collapse;font-size:14px;width:100%}th,td{padding:6px 8px;border-bottom:var(--cucito);text-align:right;white-space:nowrap}th:first-child{text-align:left}
 .nota.ultimo button{flex:none;white-space:nowrap}
 .scelte button,[data-a="resoconto"]{display:inline-flex;align-items:center;gap:6px}
+.speciale-riga{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-top:8px}
+.speciale-riga select{min-width:0}
