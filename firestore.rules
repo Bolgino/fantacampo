@@ -50,28 +50,28 @@ service cloud.firestore {
       }
       // In asta e a turni l'id è quello del ragazzo: due capi non possono averlo entrambi.
       match /acquisti/{a} {
+        // Uno scambio accettato sposta i due ragazzi, una volta sola. Se uno dei due è già andato altrove, non si sposta nessuno.
+        function scambiato() {
+          let fatti = resource.data.get('scambi', []);
+          let nuovi = request.resource.data.get('scambi', []);
+          let k = nuovi[nuovi.size() - 1];
+          let sc = get(/databases/$(database)/documents/lobby/$(l)/scambi/$(k)).data;
+          let altro = a == sc.dai ? sc.ricevi : sc.dai;
+          let x = acq(altro);
+          return lob().stato == 'campo' && nuovi is list && nuovi == fatti.concat([k]) && !(k in fatti)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pid', 'storia', 'scambi'])
+            && sc.stato == 'accettato' && (io() == sc.da || io() == sc.a)
+            && ((a == sc.dai && resource.data.pid == sc.da && request.resource.data.pid == sc.a
+                 && ((x.pid == sc.a && !(k in x.get('scambi', []))) || (x.pid == sc.da && k in x.get('scambi', []))))
+             || (a == sc.ricevi && resource.data.pid == sc.a && request.resource.data.pid == sc.da
+                 && ((x.pid == sc.da && !(k in x.get('scambi', []))) || (x.pid == sc.a && k in x.get('scambi', [])))));
+        }
         allow read: if dentro();
         allow create: if admin() || (dentro() && request.resource.data.pid == io() && lob().stato == 'mercato' && (
           (lob().set.mercato == 'turni' && a == request.resource.data.r) ||
           (lob().set.mercato == 'budget' && a == io() + '_' + request.resource.data.r)));
         allow update: if admin() || (dentro() && scambiato());
         allow delete: if admin() || (dentro() && resource.data.pid == io() && lob().stato == 'mercato' && lob().set.mercato == 'budget');
-        // Uno scambio accettato sposta i due ragazzi, una volta sola. Se uno dei due è già andato altrove, non si sposta nessuno.
-        function scambiato() {
-          let fatti = resource.data.get('scambi', []);
-          let nuovi = request.resource.data.get('scambi', []);
-          let k = nuovi[nuovi.size() - 1];
-          let s = get(/databases/$(database)/documents/lobby/$(l)/scambi/$(k)).data;
-          let altro = a == s.dai ? s.ricevi : s.dai;
-          let x = acq(altro);
-          return lob().stato == 'campo' && nuovi is list && nuovi == fatti.concat([k]) && !(k in fatti)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pid', 'storia', 'scambi'])
-            && s.stato == 'accettato' && (io() == s.da || io() == s.a)
-            && ((a == s.dai && resource.data.pid == s.da && request.resource.data.pid == s.a
-                 && ((x.pid == s.a && !(k in x.get('scambi', []))) || (x.pid == s.da && k in x.get('scambi', []))))
-             || (a == s.ricevi && resource.data.pid == s.a && request.resource.data.pid == s.da
-                 && ((x.pid == s.da && !(k in x.get('scambi', []))) || (x.pid == s.a && k in x.get('scambi', [])))));
-        }
       }
       // Proposte di scambio tra capi durante il campo: un ragazzo per un ragazzo
       match /scambi/{s} {
