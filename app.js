@@ -213,6 +213,16 @@ function avvisiBox() {
   return `<h3>Avvisi su questo telefono</h3><p class="tenue">${on ? 'Attivi: rilanci all’asta, il tuo turno, scambi, inizio del campo e blocco della formazione.' : 'Rilanci all’asta, il tuo turno, scambi, inizio del campo e mezz’ora prima del blocco della formazione.'} Arrivano con l’app aperta o in sottofondo, non se la chiudi del tutto.</p>
   <div class="fila">${no ? '<p class="giu">Gli avvisi sono bloccati nelle impostazioni del browser per questo sito.</p>' : `<button data-a="avvisi" data-v="${on ? 0 : 1}">${on ? 'Spegni gli avvisi' : 'Attiva gli avvisi'}</button>`}</div>`;
 }
+// Giornate speciali: si vedono solo quelle scelte, e se ne aggiunge una alla volta
+function giornateSpeciali(s) {
+  const gg = L.giorniCampo(s);
+  if (!ui.spec) ui.spec = gg.filter(g => L.molt(S, g) !== 1).map(g => ({ k: id(), g, m: L.molt(S, g) }));
+  const giorno = (r, i) => `<select id="sg_${r.k}" name="sg_${r.k}" aria-label="Giorno">${gg.map(g => `<option value="${g}" ${g === r.g ? 'selected' : ''}>${esc(data(g, { weekday: 'short', day: 'numeric', month: 'short' }))}</option>`).join('')}</select>`;
+  const quanto = r => `<select id="sm_${r.k}" name="sm_${r.k}" aria-label="Punti">${Object.entries(MOLT).filter(([k]) => k !== '1').map(([k, t]) => `<option value="${k}" ${+k === r.m ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `<h3>Giornate speciali</h3><p class="tenue">I punti di quel giorno valgono di più o di meno. Si può cambiare anche durante il campo.</p>
+  ${ui.spec.map(r => `<div class="speciale-riga">${giorno(r)}${quanto(r)}<button type="button" class="filo" data-a="togligiorno" data-v="${r.k}" aria-label="Togli">Togli</button></div>`).join('')}
+  ${ui.spec.length < gg.length ? '<div class="fila"><button type="button" data-a="aggiungigiorno">Aggiungi una giornata speciale</button></div>' : ''}`;
+}
 function impostazioni() {
   if (!admin()) return lobby();
   const s = S.lobby.set, st = S.lobby.stato, m = st !== 'preparazione' ? 'disabled' : '', c = ['campo', 'finito'].includes(st) ? 'disabled' : '';
@@ -227,7 +237,7 @@ function impostazioni() {
   <label class="riga"><input id="s6" name="formazione" type="checkbox" ${s.formazione ? 'checked' : ''} ${c}>Ogni giorno si scelgono i titolari</label>
   <label class="riga"><input id="s7" name="capitano" type="checkbox" ${s.capitano ? 'checked' : ''} ${c}>Il capitano vale doppio, anche nei malus</label>
   <div class="due"><label>Titolari<input id="s8" name="titolari" type="number" min="1" max="30" required value="${s.titolari}" ${c}></label><label>Si cambia entro le<input id="s9" name="blocco" type="time" required value="${esc(s.blocco)}" ${c}></label></div>
-  ${L.giorniCampo(s).length ? `<h3>Giornate speciali</h3><p class="tenue">I punti di quel giorno valgono di più o di meno. Si può cambiare anche durante il campo.</p><div class="due">${L.giorniCampo(s).map(g => `<label>${esc(data(g, { weekday: 'short', day: 'numeric', month: 'short' }))}<select id="m_${g}" name="m_${g}">${Object.entries(MOLT).map(([k, t]) => `<option value="${k}" ${+k === L.molt(S, g) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
+  ${L.giorniCampo(s).length ? giornateSpeciali(s) : ''}
   <h3>Durante il campo</h3>
   <label>Chi segna gli eventi<select id="s10" name="segna">${op({ tutti: 'Ogni capo', admin: 'Solo chi gestisce la lobby' }, s.segna)}</select></label>
   <label class="riga"><input id="s11" name="aperta" type="checkbox" ${S.lobby.aperta ? 'checked' : ''}>Possono entrare nuovi capi</label>
@@ -375,7 +385,7 @@ function statistiche() {
 const copia = async t => { try { await navigator.clipboard.writeText(t); avviso('Copiato.'); } catch { await dialogo(`<label>Copia da qui<textarea rows="6">${esc(t)}</textarea></label>`, 'Fatto'); } };
 const AZ = {
   apri: (v, b) => apri(v, b.dataset.d), esci, indietro: esci,
-  vai(v) { ui.vista = v; disegna(); },
+  vai(v) { ui.vista = v; ui.spec = null; disegna(); },
   async rientra(v) { const e = ui.entra; dimentica(e.codice); await A.scrivi(`lobby/${e.codice}/accessi/${A.uid}`, { pid: v }); await A.scrivi(`lobby/${e.codice}/capi/${v}`, { aperto: false, uid: A.uid }, true); await apri(e.codice, 'condivisa'); },
   copialink: () => copia(`Entra nel Fantacampo: ${location.origin}${location.pathname}?l=${S.codice}\nCodice: ${S.codice}`),
   copiaclass: () => copia(`*Fantacampo, ${S.lobby.nome}*\n` + L.classifica(S).map(c => `${c.pos}. ${c.squadra} (${c.nome}): ${pti(c.tot)}`).join('\n')),
@@ -507,6 +517,8 @@ const AZ = {
     avviso('Nuova lobby creata. Imposta le date del campo.');
   },
   resoconto: () => resoconto(),
+  aggiungigiorno() { tieniSpec(); const usati = ui.spec.map(r => r.g), g = L.giorniCampo(S.lobby.set).find(x => !usati.includes(x)); if (g) ui.spec.push({ k: id(), g, m: 2 }); disegna(); },
+  togligiorno(v) { tieniSpec(); ui.spec = ui.spec.filter(r => r.k !== v); disegna(); },
   tit(v) { const m = S.lobby.set.titolari; if (ui.tit.includes(v)) { ui.tit = ui.tit.filter(x => x !== v); if (ui.cap === v) ui.cap = null; } else if (ui.tit.length < m) ui.tit.push(v); else return avviso(`Hai già ${m} titolari: togline uno prima.`); disegna(); },
   cap(v) { ui.cap = v; disegna(); },
   salvaform() { const g = L.giornoAperto(S.lobby.set), me = chi(); if (!g || ui.fk !== me + g) { disegna(); return errore('Il tempo per questa giornata è scaduto: controlla la formazione e salva di nuovo.'); } scrivi(`formazioni/${me}_${g}`, { pid: me, giorno: g, tit: ui.tit, cap: ui.cap || null, ora: Date.now() }); avviso('Formazione salvata.'); },
@@ -521,6 +533,8 @@ async function nuovaLobby({ nome, capo: n, squadra, dove, set = L.IMPOSTAZIONI, 
   await Promise.all(ragazzi.map(r => A.scrivi(`lobby/${c}/ragazzi/${id()}`, r)));
   await apri(c, A.tipo);
 }
+// Prima di ridisegnare, ricorda quello che è stato scelto nei menu delle giornate speciali
+const tieniSpec = () => { for (const r of ui.spec || []) { const g = document.getElementById('sg_' + r.k), m = document.getElementById('sm_' + r.k); if (g) r.g = g.value; if (m) r.m = +m.value; } };
 const FORM = {
   crea: d => nuovaLobby({ nome: d.nome.trim(), capo: d.capo.trim(), squadra: d.squadra.trim(), dove: condivisa ? 'condivisa' : 'locale' }),
   async codice(d) {
@@ -545,7 +559,10 @@ const FORM = {
     for (const n of ['giorni', 'rosa', 'crediti', 'titolari']) if (usa(n)) s[n] = +d[n];
     for (const n of ['formazione', 'capitano']) if (usa(n)) s[n] = !!d[n];
     // Si scrivono tutti i giorni, anche quelli normali: il salvataggio unisce le mappe e non toglierebbe un giorno
-    s.molt = { ...(s.molt || {}) }; for (const k in d) if (k.startsWith('m_')) s.molt[k.slice(2)] = +d[k];
+    // Si scrivono anche i giorni tornati normali: il salvataggio unisce le mappe e non toglierebbe una chiave
+    s.molt = Object.fromEntries([...Object.keys(s.molt || {}), ...L.giorniCampo(s)].map(g => [g, 1]));
+    for (const k in d) if (k.startsWith('sg_')) s.molt[d[k]] = +d['sm_' + k.slice(3)];
+    ui.spec = null;
     if (s.formazione && s.titolari > s.rosa) return errore('I titolari non possono essere più dei ragazzi per squadra.');
     if (s.mercato === 'asta' && s.crediti < s.rosa) return errore('Serve almeno un credito per ogni ragazzo della squadra.');
     scrivi('', { nome: d.nome.trim(), aperta: !!d.aperta, set: s }, true); ui.vista = 'lobby'; disegna(); avviso('Impostazioni salvate.');
