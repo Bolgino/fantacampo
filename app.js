@@ -30,12 +30,38 @@ function avviso(testo, annulla, male) {
   clearTimeout(tAvv); tAvv = setTimeout(() => a.className = '', annulla ? 7000 : 4000);
 }
 const errore = t => avviso(t, null, true);
-// Avvisi di sistema: arrivano quando l'app è aperta o in sottofondo, non quando è chiusa del tutto
-const AVV = 'fantacampo-avvisi';
+// Avvisi di sistema. Con il server su Cloudflare (server-avvisi.js) arrivano anche ad app chiusa:
+// li fa partire il telefono di chi compie l'azione. Senza server, li calcola l'app finché è aperta o in sottofondo.
+let SERVER = ''; try { SERVER = String((await import('./server-avvisi.js')).default || '').replace(/\/$/, ''); } catch {}
+const AVV = 'fantacampo-avvisi', PUSH = 'fantacampo-push';
 const avvisiPossibili = () => 'Notification' in window;
 const avvisiAttivi = () => avvisiPossibili() && Notification.permission === 'granted' && localStorage.getItem(AVV) === '1';
+const pushPossibile = () => !!SERVER && 'serviceWorker' in navigator && 'PushManager' in window;
+const pushAttivo = () => avvisiAttivi() && localStorage.getItem(PUSH) === '1';
+// Testo semplice e non JSON: così il browser non chiede il permesso prima (con keepalive Chrome non lo permetterebbe)
+const alServer = (via, dati) => SERVER && A?.tipo === 'condivisa' ? fetch(SERVER + via, { method: 'POST', body: JSON.stringify(dati), keepalive: true }).then(r => r.ok ? r.json() : Promise.reject(Error('server ' + r.status))) : Promise.resolve(null);
+// Avvisa altri capi (tutti se a è vuoto). Senza rete non parte: non è grave.
+const avvisa = (a, testo, tag) => { if (S) alServer('/manda', { lobby: S.codice, a, escludi: S.pid, titolo: S.lobby.nome, testo, tag }).catch(() => {}); };
+const registrazione = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(Error('service worker')), 8000))]);
+async function iscriviti() {
+  const reg = await registrazione(), { chiave } = await (await fetch(SERVER + '/chiave')).json();
+  const b = Uint8Array.from(atob(chiave.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - chiave.length % 4) % 4)), c => c.charCodeAt(0));
+  const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b });
+  await alServer('/iscrivi', { lobby: S.codice, pid: S.pid, sub: sub.toJSON() });
+  localStorage.setItem(PUSH, '1');
+}
+// Ogni lobby aperta con gli avvisi attivi si iscrive al server, una volta per sessione (anche chi li aveva attivati prima che ci fosse il server)
+const iscritte = new Set();
+function iscriviLobby() { if (!avvisiAttivi() || !pushPossibile() || A.tipo !== 'condivisa' || iscritte.has(S.codice + S.pid)) return; iscritte.add(S.codice + S.pid); iscriviti().catch(() => iscritte.delete(S.codice + S.pid)); }
+// Chi gestisce dice al server orari e date, per il promemoria della formazione
+function sincronizza() {
+  if (!SERVER || A.tipo !== 'condivisa' || !admin()) return;
+  const l = S.lobby, x = { lobby: S.codice, nome: l.nome, stato: l.stato, formazione: !!l.set.formazione, blocco: l.set.blocco, inizio: l.set.inizio, giorni: l.set.giorni, fuso: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const k = 'fantacampo-sync-' + S.codice, j = JSON.stringify(x); if (localStorage.getItem(k) === j) return;
+  alServer('/lobby', x).then(() => localStorage.setItem(k, j)).catch(() => {});
+}
 function notifica(titolo, testo, tag) {
-  if (!avvisiAttivi() || !document.hidden) return;
+  if (!avvisiAttivi() || !document.hidden || pushAttivo()) return;
   const o = { body: testo, tag, icon: 'icona-192.png', badge: 'icona-192.png' };
   if (navigator.serviceWorker?.controller) navigator.serviceWorker.ready.then(r => r.showNotification(titolo, o)).catch(() => {});
   else try { new Notification(titolo, o); } catch {}
@@ -87,7 +113,7 @@ async function apri(codice, dove) {
     const cambiata = S.lobby && S.lobby.stato !== l.stato; S.lobby = l;
     if (!l.host && l.admins[S.pid]) scrivi('', { host: S.pid }, true); // lobby create prima dell'host
     if (!ui.vista || cambiata) ui.vista = schede()[0][0];
-    ricorda(codice, dove, l.nome); novita(); disegna();
+    ricorda(codice, dove, l.nome); novita(); sincronizza(); iscriviLobby(); disegna();
   }, ko));
   for (const c of COLL) stop.push(A.raccolta(P(c), (r, n) => { if (!S) return; S[c] = r; S.attesa[c] = n; novita(); disegna(); }, ko));
 }
@@ -105,7 +131,7 @@ function novita() {
   if (admin() && A.tipo === 'condivisa') for (const c of S.capi) if (c.aperto && c.uid && !tentati.has('ap' + c.id) && (c.id !== S.lobby.host || host())) { tentati.add('ap' + c.id); scrivi('capi/' + c.id, { aperto: false }, true); }
   const p = prec; prec = ora; if (!p) return;
   const nome = S.lobby.nome;
-  if (p.stato !== ora.stato) notifica(nome, { mercato: 'Il mercato è aperto: si fanno le squadre.', campo: 'Il campo è iniziato: si segnano i punti.', finito: 'Campo chiuso: guarda chi ha vinto.' }[ora.stato] || 'La lobby è tornata in preparazione.', 'stato');
+  if (p.stato !== ora.stato) notifica(nome, testoStato(ora.stato), 'stato');
   if (lo && (!p.lo || p.lo.r !== lo.r)) notifica(nome, `All’asta: ${rag(lo.r).nome}.`, 'asta');
   else if (lo && p.lo?.pid === me && lo.pid && lo.pid !== me) notifica(nome, `${capo(lo.pid).nome} ha rilanciato su ${rag(lo.r).nome}: ${lo.prezzo} crediti.`, 'asta');
   if (ora.turno === me && p.turno !== me) notifica(nome, 'Tocca a te scegliere un ragazzo.', 'turno');
@@ -114,6 +140,7 @@ function novita() {
     if (x.da === me && p.sc[x.id] === 'proposto' && ['accettato', 'rifiutato'].includes(x.stato)) notifica(nome, `${capo(x.a).nome} ha ${x.stato} lo scambio.`, 'scambio' + x.id);
   }
 }
+const testoStato = s => ({ mercato: 'Il mercato è aperto: si fanno le squadre.', campo: 'Il campo è iniziato: si segnano i punti.', finito: 'Campo chiuso: guarda chi ha vinto.' }[s] || 'La lobby è tornata in preparazione.');
 const acqR = id => S.acquisti.find(a => a.id === id)?.r;
 // Se uno scambio è accettato ma i ragazzi non si sono ancora spostati (rete caduta a metà), lo finisce chi ne fa parte
 const tentati = new Set();
@@ -212,7 +239,7 @@ const speciali = () => L.giorniCampo(S.lobby.set).filter(g => L.molt(S, g) !== 1
 function avvisiBox() {
   if (!avvisiPossibili()) return `<h3>Avvisi su questo telefono</h3><p class="tenue">${ios && !installata() ? 'Su iPhone gli avvisi funzionano solo con l’app installata nella schermata Home.' : 'Questo browser non mostra avvisi.'}</p>`;
   const on = avvisiAttivi(), no = Notification.permission === 'denied';
-  return `<h3>Avvisi su questo telefono</h3><p class="tenue">${on ? 'Attivi: rilanci all’asta, il tuo turno, scambi, inizio del campo e blocco della formazione.' : 'Rilanci all’asta, il tuo turno, scambi, inizio del campo e mezz’ora prima del blocco della formazione.'} Arrivano con l’app aperta o in sottofondo, non se la chiudi del tutto.</p>
+  return `<h3>Avvisi su questo telefono</h3><p class="tenue">${on ? 'Attivi: rilanci all’asta, il tuo turno, scambi, inizio del campo e blocco della formazione.' : 'Rilanci all’asta, il tuo turno, scambi, inizio del campo e mezz’ora prima del blocco della formazione.'} ${pushPossibile() ? 'Arrivano anche con l’app chiusa.' : 'Arrivano con l’app aperta o in sottofondo, non se la chiudi del tutto.'}</p>
   <div class="fila">${no ? '<p class="giu">Gli avvisi sono bloccati nelle impostazioni del browser per questo sito.</p>' : `<button data-a="avvisi" data-v="${on ? 0 : 1}">${on ? 'Spegni gli avvisi' : 'Attiva gli avvisi'}</button>`}</div>`;
 }
 // Giornate speciali: si vedono solo quelle scelte, e se ne aggiunge una alla volta
@@ -413,16 +440,18 @@ const AZ = {
       const poca = s.mercato !== 'budget' && r < posti;
       if (!await dialogo(`<h3>Aprire il mercato?</h3><p>${S.capi.length} capi, ${r} ragazzi, squadre da ${s.rosa}. Le regole del mercato poi non si cambiano.</p>${poca ? `<p class="giu">Servirebbero ${posti} ragazzi: qualche squadra resterà incompleta.</p>` : ''}`, 'Apri il mercato')) return;
       const o = S.capi.map(c => c.id); for (let i = o.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[o[i], o[j]] = [o[j], o[i]]; }
-      return scrivi('', { stato: v, ordine: o }, true);
+      scrivi('', { stato: v, ordine: o }, true); avvisa(null, testoStato(v), 'stato');
+      if (s.mercato === 'turni') avvisa([o[0]], 'Tocca a te scegliere un ragazzo.', 'turno');
+      return;
     }
-    if (v === 'preparazione') { if (await dialogo('<h3>Annullare il mercato?</h3><p>Tutte le squadre fatte finora vengono svuotate e si torna alla preparazione.</p>', 'Annulla il mercato')) { S.acquisti.forEach(a => togli('acquisti/' + a.id)); S.lotto.forEach(x => togli('lotto/' + x.id)); scrivi('', { stato: v }, true); } return; }
+    if (v === 'preparazione') { if (await dialogo('<h3>Annullare il mercato?</h3><p>Tutte le squadre fatte finora vengono svuotate e si torna alla preparazione.</p>', 'Annulla il mercato')) { S.acquisti.forEach(a => togli('acquisti/' + a.id)); S.lotto.forEach(x => togli('lotto/' + x.id)); scrivi('', { stato: v }, true); avvisa(null, testoStato(v), 'stato'); } return; }
     if (v === 'campo' && S.lobby.stato === 'mercato') {
       const inc = S.capi.filter(c => L.rosaDi(S, c.id).length < s.rosa);
       if (!await dialogo(`<h3>Iniziare il campo?</h3><p>Squadre, eventi e punti restano fissi fino alla fine.</p>${inc.length ? `<p class="giu">Squadre incomplete: ${esc(inc.map(c => c.squadra).join(', '))}.</p>` : ''}`, 'Inizia il campo')) return;
       S.lotto.forEach(x => togli('lotto/' + x.id));
     }
     if (v === 'finito' && !await dialogo('<h3>Chiudere il campo?</h3><p>Aspetta che tutti i telefoni abbiano inviato i loro eventi. Puoi sempre riaprirlo.</p>', 'Chiudi il campo')) return;
-    scrivi('', { stato: v }, true);
+    scrivi('', { stato: v }, true); avvisa(null, testoStato(v), 'stato');
   },
   async lascia() { const loc = A.tipo === 'locale', c = S.codice; if (!await dialogo(`<h3>${loc ? 'Eliminare la lobby?' : 'Nascondere la lobby?'}</h3><p>${loc ? 'I dati su questo telefono vanno persi.' : 'La partita continua per tutti e puoi riaprirla con il codice.'}</p>`, loc ? 'Elimina' : 'Nascondi')) return; const a = A; dimentica(c); esci(); if (loc) a.svuota('lobby/' + c); },
   async installa() {
@@ -456,17 +485,25 @@ const AZ = {
     const r = reg(v), d = await dialogo(`<h3>Modifica evento</h3><label>Giulia…<input name="testo" required maxlength="70" value="${esc(r.testo)}"></label><label>Punti<input name="pt" type="number" step="0.5" min="-50" max="50" required value="${r.pt}"></label><label>Quando vale<select name="freq">${Object.entries(FREQ).map(([k, t]) => `<option value="${k}" ${k === r.freq ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="riga"><input type="checkbox" name="via">Togli questo evento</label>`, 'Salva');
     if (!d) return; if (d.via) return togli('regole/' + v); scrivi('regole/' + v, { testo: d.testo.trim(), pt: +d.pt, freq: d.freq }, true);
   },
-  lotto: v => scrivi('lotto/corrente', { r: v, pid: null, prezzo: 0 }),
-  rilancia(v) { const lo = S.lotto.find(x => x.id === 'corrente'), me = chi(), p = lo.prezzo + +v; if (p <= L.offertaMax(S, me)) scrivi('lotto/corrente', { r: lo.r, pid: me, prezzo: p }); },
+  lotto(v) { scrivi('lotto/corrente', { r: v, pid: null, prezzo: 0 }); avvisa(null, `All’asta: ${rag(v).nome}.`, 'asta'); },
+  rilancia(v) {
+    const lo = S.lotto.find(x => x.id === 'corrente'), me = chi(), p = lo.prezzo + +v; if (p > L.offertaMax(S, me)) return;
+    scrivi('lotto/corrente', { r: lo.r, pid: me, prezzo: p });
+    if (lo.pid && lo.pid !== me) avvisa([lo.pid], `${capo(me).nome} ha rilanciato su ${rag(lo.r).nome}: ${p} crediti.`, 'asta');
+  },
   ritira: () => togli('lotto/corrente'),
-  aggiudica() { const lo = S.lotto.find(x => x.id === 'corrente'); if (!lo?.pid) return; scrivi('acquisti/' + lo.r, { r: lo.r, pid: lo.pid, prezzo: lo.prezzo, ora: Date.now() }); togli('lotto/corrente'); avviso(`${rag(lo.r).nome} va a ${capo(lo.pid).squadra} per ${lo.prezzo}.`); },
+  aggiudica() { const lo = S.lotto.find(x => x.id === 'corrente'); if (!lo?.pid) return; scrivi('acquisti/' + lo.r, { r: lo.r, pid: lo.pid, prezzo: lo.prezzo, ora: Date.now() }); togli('lotto/corrente'); avviso(`${rag(lo.r).nome} va a ${capo(lo.pid).squadra} per ${lo.prezzo}.`); avvisa([lo.pid], `${rag(lo.r).nome} va alla tua squadra per ${lo.prezzo} crediti.`, 'asta'); },
   async amano(v) {
     const ok = S.capi.filter(c => L.offertaMax(S, c.id) > 0);
     const d = await dialogo(`<h3>Assegna ${esc(rag(v).nome)}</h3><label>Squadra<select name="pid">${ok.map(c => `<option value="${c.id}">${esc(c.squadra)} (max ${L.offertaMax(S, c.id)})</option>`).join('')}</select></label><label>Prezzo<input name="p" type="number" min="1" step="1" required value="1"></label>`, 'Assegna');
     if (!d || !d.pid) return; if (+d.p > L.offertaMax(S, d.pid)) return errore(`${capo(d.pid).squadra} può spendere al massimo ${L.offertaMax(S, d.pid)} crediti.`);
     scrivi('acquisti/' + v, { r: v, pid: d.pid, prezzo: +d.p, ora: Date.now() });
   },
-  scegli(v) { const t = L.diTurno(S); if (t && (t === S.pid || admin())) scrivi('acquisti/' + v, { r: v, pid: t, prezzo: 0, ora: Date.now() }); },
+  scegli(v) {
+    const t = L.diTurno(S); if (!t || (t !== S.pid && !admin())) return;
+    const nuovo = { id: v, r: v, pid: t, prezzo: 0, ora: Date.now() }; scrivi('acquisti/' + v, { r: v, pid: t, prezzo: 0, ora: nuovo.ora });
+    const dopo = L.diTurno({ ...S, acquisti: [...S.acquisti, nuovo] }); if (dopo && dopo !== t) avvisa([dopo], 'Tocca a te scegliere un ragazzo.', 'turno');
+  },
   compra(v) { const me = chi(), r = rag(v); if (L.rosaDi(S, me).length < S.lobby.set.rosa && r.prezzo <= L.crediti(S, me)) scrivi(`acquisti/${me}_${v}`, { r: v, pid: me, prezzo: r.prezzo, ora: Date.now() }); },
   vendi: v => togli('acquisti/' + v),
   sel(v) { ui.sel = ui.sel.includes(v) ? ui.sel.filter(x => x !== v) : [...ui.sel, v]; disegna(); },
@@ -492,7 +529,8 @@ const AZ = {
     const d = await dialogo(`<h3>Scambio con ${esc(capo(loro.pid).squadra)}</h3><p>Vuoi <b>${esc(rag(loro.r).nome)}</b>. In cambio dai:</p><label>Il tuo ragazzo<select name="dai">${mie.map(a => `<option value="${a.id}">${esc(rag(a.r).nome)}</option>`).join('')}</select></label><p class="tenue">${esc(capo(loro.pid).nome)} deve accettare. I punti fatti finora restano a chi li ha fatti.</p>`, 'Proponi');
     if (!d || !S) return;
     if (S.acquisti.some(a => a.pid === loro.pid && a.r === acqR(d.dai))) return errore(`${capo(loro.pid).squadra} ha già ${rag(acqR(d.dai)).nome}.`);
-    scrivi('scambi/' + id(), { da: me, a: loro.pid, dai: d.dai, ricevi: v, stato: 'proposto', ora: Date.now() }); avviso('Proposta inviata.');
+    const k = id(); scrivi('scambi/' + k, { da: me, a: loro.pid, dai: d.dai, ricevi: v, stato: 'proposto', ora: Date.now() }); avviso('Proposta inviata.');
+    avvisa([loro.pid], `${capo(me).nome} ti propone uno scambio: ${rag(acqR(d.dai)).nome} per ${rag(loro.r).nome}.`, 'scambio' + k);
   },
   accetta(v) {
     const x = S.scambi.find(q => q.id === v); if (!x) return;
@@ -500,13 +538,24 @@ const AZ = {
     const fine = Date.now(); tentati.add(v);
     scrivi('scambi/' + v, { stato: 'accettato', fine }, true);
     for (const [k, val] of L.dopoScambio(S, x, v, fine)) scrivi('acquisti/' + k, val, true);
-    avviso(`Scambio fatto: ${rag(acqR(x.ricevi)).nome} va a ${capo(x.da).squadra}.`);
+    avviso(`Scambio fatto: ${rag(acqR(x.ricevi)).nome} va a ${capo(x.da).squadra}.`); avvisa([x.da], `${capo(x.a).nome} ha accettato lo scambio.`, 'scambio' + v);
   },
-  rifiuta: v => scrivi('scambi/' + v, { stato: 'rifiutato', fine: Date.now() }, true),
+  rifiuta(v) { const x = S.scambi.find(q => q.id === v); scrivi('scambi/' + v, { stato: 'rifiutato', fine: Date.now() }, true); if (x) avvisa([x.da], `${capo(x.a).nome} ha rifiutato lo scambio.`, 'scambio' + v); },
   ritirasc: v => scrivi('scambi/' + v, { stato: 'ritirato', fine: Date.now() }, true),
   async avvisi(v) {
-    if (v === '1') { const p = await Notification.requestPermission(); if (p !== 'granted') { disegna(); return errore('Senza il permesso del browser gli avvisi non arrivano.'); } localStorage.setItem(AVV, '1'); avviso('Avvisi attivi su questo telefono.'); }
-    else { localStorage.removeItem(AVV); avviso('Avvisi spenti.'); }
+    if (v === '1') {
+      const p = await Notification.requestPermission(); if (p !== 'granted') { disegna(); return errore('Senza il permesso del browser gli avvisi non arrivano.'); }
+      localStorage.setItem(AVV, '1');
+      if (pushPossibile() && A.tipo === 'condivisa') {
+        try { await iscriviti(); iscritte.add(S.codice + S.pid); avviso('Avvisi attivi, anche con l’app chiusa.'); }
+        catch (e) { console.error('avvisi', e); localStorage.removeItem(PUSH); errore('Il server degli avvisi non risponde: per ora arrivano solo con l’app aperta.'); }
+      } else avviso('Avvisi attivi su questo telefono.');
+    } else {
+      localStorage.removeItem(AVV); localStorage.removeItem(PUSH); iscritte.clear();
+      // Togliendo l'iscrizione dal telefono, il server smette di mandare avvisi per tutte le lobby
+      if (pushPossibile()) registrazione().then(r => r.pushManager.getSubscription()).then(s => { if (s) { if (S) alServer('/togli', { lobby: S.codice, pid: S.pid, endpoint: s.endpoint }).catch(() => {}); return s.unsubscribe(); } }).catch(() => {});
+      avviso('Avvisi spenti.');
+    }
     disegna();
   },
   async copialobby() {

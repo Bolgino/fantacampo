@@ -48,7 +48,10 @@ I capi aggiunti a mano da chi gestisce entrano la prima volta con "Sono io".
 ## Avvisi
 
 Si attivano da Lobby → "Attiva gli avvisi", su ogni telefono. Avvisano di rilanci all'asta, del proprio turno, degli scambi, di inizio e fine campo e di mezz'ora prima del blocco della formazione.
-Arrivano solo con l'app aperta o in sottofondo: per gli avvisi ad app chiusa servirebbe un server (Firebase Cloud Functions, piano a consumo). Su iPhone funzionano solo con l'app installata nella schermata Home.
+- Con il server su Cloudflare (gratis, istruzioni in `avvisi/LEGGIMI.md`) arrivano anche con l'app chiusa.
+- Senza server (`server-avvisi.js` vuoto) arrivano solo con l'app aperta o in sottofondo.
+
+Su iPhone funzionano solo con l'app installata nella schermata Home.
 
 ## Dati dei ragazzi
 
