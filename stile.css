@@ -165,3 +165,4 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:700;min-height:44px;d
 .scelte button,[data-a="resoconto"]{display:inline-flex;align-items:center;gap:6px}
 .speciale-riga{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-top:8px}
 .speciale-riga select{min-width:0}
+.riquadro{background:var(--carta);border:var(--cucito);border-radius:14px;padding:4px 16px 12px;margin-top:12px}

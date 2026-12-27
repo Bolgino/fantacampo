@@ -193,9 +193,9 @@ function inizio() {
 function entra() {
   const e = ui.entra, ap = e.capi.filter(c => c.aperto);
   return `<main><div class="copertina"><div><h1>${esc(e.nome)}</h1></div>${scena([], false, true, pc.matches)}</div><div class="stretta">
-  ${e.aperta ? `<form data-f="unisci"><h2>Entra con una squadra nuova</h2><div class="due"><label>Il tuo nome<input id="un" name="capo" required maxlength="24"></label><label>La tua squadra${conDado('<input id="us" name="squadra" required maxlength="28">')}</label></div><div class="fila"><button class="pieno">Entra nella lobby</button></div></form>` : '<p class="nota">Gli ingressi sono chiusi. Chiedi a chi gestisce la lobby di riaprirli.</p>'}
-  <form data-f="codice"><h2>Hai un codice di rientro?</h2><p class="tenue">Lo crei dal telefono vecchio (Lobby, Modifica sul tuo nome), oppure te lo manda chi gestisce. Vale 10 minuti.</p><label>Codice<input id="rc" name="k" required maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="ABCD-2345"></label><div class="fila"><button class="pieno">Rientra</button></div></form>
+  <form data-f="codice" class="riquadro"><h2>Hai un codice di rientro?</h2><p class="tenue">Se eri già in squadra e hai cambiato telefono. Lo crei dal telefono vecchio (Lobby, Modifica sul tuo nome), oppure te lo manda chi gestisce. Vale 10 minuti.</p><label>Codice<input id="rc" name="k" required maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="ABCD-2345"></label><div class="fila"><button class="pieno">Rientra</button></div></form>
   ${ap.length ? `<h2>Sei già in squadra?</h2><ul class="elenco">${ap.map(c => `<li>${fazzolettone(coloriDi(c, e.capi))}<span class="c"><b>${esc(c.nome)}</b><small>${esc(c.squadra)}</small></span><button data-a="rientra" data-v="${c.id}">Sono io</button></li>`).join('')}</ul>` : '<p class="tenue">Non hai più il telefono vecchio? Chiedi a chi gestisce la lobby un codice di rientro.</p>'}
+  ${e.aperta ? `<form data-f="unisci"><h2>Sei un capo nuovo?</h2><p class="tenue">Scegli il tuo nome e quello della squadra.</p><div class="due"><label>Il tuo nome<input id="un" name="capo" required maxlength="24"></label><label>La tua squadra${conDado('<input id="us" name="squadra" required maxlength="28">')}</label></div><div class="fila"><button class="pieno">Entra con una squadra nuova</button></div></form>` : '<p class="nota">Gli ingressi sono chiusi. Chiedi a chi gestisce la lobby di riaprirli.</p>'}
   <div class="fila"><button data-a="indietro">Indietro</button></div></div></main>`;
 }
 
@@ -428,7 +428,7 @@ const AZ = {
     if (ho && !suo && !!d.admin !== g) scrivi('', { admins: { [v]: !!d.admin } }, true);
     if (d.codice && A.tipo === 'condivisa') {
       const k = casuale(8); scrivi('rientri/' + k, { pid: v, scade: Date.now() + 6e5 });
-      await dialogo(`<h3>Codice di rientro</h3><p>${suo ? 'Sull’altro telefono' : `Manda questo codice a ${esc(c.nome)}. Sul telefono nuovo`} apri il Fantacampo, inserisci il codice della lobby <b>${esc(S.codice)}</b> e poi questo:</p><div class="g codice piccolo">${k.slice(0, 4)}-${k.slice(4)}</div><p class="tenue">Vale 10 minuti e una volta sola.${suo ? ' Il telefono che usi ora resta collegato.' : ''}</p>`, 'Fatto', true);
+      await dialogo(`<h3>Codice di rientro</h3><p>${suo ? 'Sull’altro telefono' : `Manda questo codice a ${esc(c.nome)}. Sul telefono nuovo`} apri il Fantacampo, inserisci il codice della lobby <b>${esc(S.codice)}</b>, poi scrivi questo nel riquadro “Hai un codice di rientro?” e premi <b>Rientra</b>:</p><div class="g codice piccolo">${k.slice(0, 4)}-${k.slice(4)}</div><p class="tenue">Vale 10 minuti e una volta sola.${suo ? ' Il telefono che usi ora resta collegato.' : ''}</p>`, 'Fatto', true);
     }
   },
   async stato(v) {
@@ -655,6 +655,9 @@ const guasto = e => { console.error(e); errore(/network|offline|unavailable/.tes
 app.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; try { await AZ[b.dataset.a](b.dataset.v, b); } catch (x) { guasto(x); } });
 app.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, b = f.querySelector('button:not([type=button])'); b.disabled = true; try { await FORM[f.dataset.f](Object.fromEntries(new FormData(f)), f); } catch (x) { guasto(x); } b.disabled = false; });
 app.addEventListener('input', e => e.target.dataset.mosso = 1);
+// Se manca un campo obbligatorio lo diciamo noi: nell'app installata su iPhone il browser a volte non mostra niente
+let ultimoVuoto = 0;
+document.addEventListener('invalid', e => { const i = e.target; if (Date.now() - ultimoVuoto < 500) return; ultimoVuoto = Date.now(); const l = i.closest('label'), n = l ? (l.childNodes[0]?.textContent || '').trim() : ''; errore(n ? `Scrivi prima: ${n}.` : 'Manca qualcosa da scrivere.'); i.focus(); }, true);
 // Il dado propone un nome di squadra, nella pagina e nei riquadri
 document.addEventListener('click', e => { const b = e.target.closest('[data-dado]'); if (!b) return; e.preventDefault(); const i = b.parentElement.querySelector('input'), altri = NOMI.filter(n => n !== i.value); i.value = altri[Math.random() * altri.length | 0]; i.dataset.mosso = 1; });
 app.addEventListener('change', e => { const c = e.target.dataset.c; if (c) { ui[c] = e.target.value; e.target.dataset.mosso = ''; disegna(); } });
