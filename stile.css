@@ -166,3 +166,36 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:700;min-height:44px;d
 .speciale-riga{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin-top:8px}
 .speciale-riga select{min-width:0}
 .riquadro{background:var(--carta);border:var(--cucito);border-radius:14px;padding:4px 16px 12px;margin-top:12px}
+/* pallini sulle schede */
+nav button{position:relative}
+.pallino{position:absolute;top:4px;left:calc(50% + 8px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#c8382b;color:#fff;font:800 11px/18px Archivo,sans-serif;text-align:center}
+/* lista dei passi per partire */
+.passi{display:grid;gap:8px;margin-top:8px}
+.passi li{display:flex;align-items:center;gap:12px;background:var(--carta);border:var(--cucito);border-radius:12px;padding:8px 12px;min-height:52px}
+.passi .spunta{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--pino);display:grid;place-items:center;font-weight:900;color:#fff}
+.passi .fatto .spunta{background:var(--pino)}
+.passi .fatto .c{color:var(--tenue)}
+.passi .pronto{background:var(--sole);border-color:transparent;font-weight:750}
+.passi .pronto .spunta{border-style:dashed}
+/* classifica punti / sfide */
+.schede-mini{display:inline-flex;gap:4px;background:#12331f14;border-radius:10px;padding:4px;margin:6px 0}
+.schede-mini button{min-height:40px;padding:0 16px;border:0;background:transparent}
+.schede-mini button[aria-selected="true"]{background:var(--carta);box-shadow:0 1px 3px #0002}
+.sfide li{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.sfide .c{display:flex;align-items:center;gap:6px;min-width:0}.sfide .c b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfide .dx{justify-content:flex-end;text-align:right}
+.sfide .avanti b{color:var(--pino)}
+.sfide .riposo{grid-template-columns:1fr auto}
+/* premi */
+.premi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.premi li{display:flex;gap:10px;align-items:flex-start;background:var(--carta);border:var(--cucito);border-radius:12px;padding:10px}
+.premi .medaglia{font-size:28px;line-height:1}
+.premi .c{display:grid}
+.albo .coppa{font-size:24px}
+/* novità */
+.novita{background:var(--sole);border-radius:14px;padding:8px 16px 12px;margin:12px auto;max-width:720px}
+.novita ul,.punti{list-style:disc;padding-left:20px;margin:6px 0}
+.novita li,.punti li{margin:3px 0}
+.copertina .piccolo{font-size:15px;opacity:.85}
+@media (min-width:900px){.pallino{position:static;margin-left:auto}}
+.passi button{flex:none;white-space:nowrap}

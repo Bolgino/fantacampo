@@ -7,7 +7,14 @@ export const IMPOSTAZIONI = {
   segna: 'tutti',         // tutti | admin
   formazione: false, titolari: 3, capitano: true, blocco: '09:00',
   molt: {},               // giornate speciali: { '2027-07-21': 2 }
+  // giochi in più, da attivare in Impostazioni
+  scambi: true, maxScambi: 0, scambiFino: '',   // 0 = senza limite, '' = per tutto il campo
+  sfide: false,           // testa a testa giornalieri
+  pronostici: false, ptPronostico: 3,
+  proposte: false,        // eventi inventati al volo durante il campo
 };
+// Lobby create prima dei giochi in più: valgono i valori di base
+export const imp = (S, k) => S.lobby.set[k] ?? IMPOSTAZIONI[k];
 
 // freq: ogni = vale sempre, giorno = solo il primo della giornata, campo = solo il primo di tutto il campo
 export const EVENTI_BASE = [
@@ -104,7 +111,7 @@ export function schierati(S, pid, giorno) {
 
 export function classifica(S, oggi = giornoDi(new Date())) {
   const { validi } = valuta(S), { formazione } = S.lobby.set;
-  const R = Object.fromEntries(S.capi.map(c => [c.id, { ...c, tot: 0, oggi: 0, perR: {} }])), cache = {};
+  const R = Object.fromEntries(S.capi.map(c => [c.id, { ...c, tot: 0, oggi: 0, perR: {}, malus: 0, bonus: 0 }])), cache = {};
   for (const e of validi) {
     const m = molt(S, e.giorno);
     for (const a of S.acquisti) {
@@ -113,13 +120,88 @@ export function classifica(S, oggi = giornoDi(new Date())) {
       let f = 1;
       if (formazione) { const s = cache[pid + e.giorno] ||= schierati(S, pid, e.giorno); f = s.tit.includes(e.r) ? (s.cap === e.r ? 2 : 1) : 0; }
       const p = e.pt * f * m;
-      c.tot += p; c.perR[e.r] = (c.perR[e.r] || 0) + p;
+      c.tot += p; c.perR[e.r] = (c.perR[e.r] || 0) + p; if (p < 0) c.malus += p;
       if (e.giorno === oggi) c.oggi += p;
     }
+  }
+  // Pronostici azzeccati: punti in più al capo
+  if (imp(S, 'pronostici')) {
+    const pt = +imp(S, 'ptPronostico') || 0;
+    for (const x of S.pronostici || []) { const c = R[x.pid]; if (!c || !pronosticoGiusto(validi, x)) continue; c.tot += pt; c.bonus += pt; if (x.giorno === oggi) c.oggi += pt; }
   }
   const righe = Object.values(R).sort((a, b) => b.tot - a.tot || a.squadra.localeCompare(b.squadra));
   righe.forEach((r, i) => r.pos = i && righe[i - 1].tot === r.tot ? righe[i - 1].pos : i + 1);
   return righe;
+}
+
+// Il pronostico è giusto se quel ragazzo, quel giorno, ha fatto quell'evento (e l'evento vale)
+export const pronosticoGiusto = (validi, x) => validi.some(e => e.giorno === x.giorno && e.r === x.r && e.regola === x.regola);
+
+// Sfide testa a testa: ogni giorno un turno del girone all'italiana (metodo del cerchio).
+// Con un numero dispari di capi, a turno uno riposa.
+export function calendarioSfide(S) {
+  const ids = [...(S.lobby.ordine || []).filter(id => S.capi.some(c => c.id === id)), ...S.capi.map(c => c.id).filter(id => !(S.lobby.ordine || []).includes(id)).sort()];
+  if (ids.length < 2) return {};
+  const n = ids.length % 2 ? [...ids, null] : ids, m = n.length, out = {};
+  giorniCampo(S.lobby.set).forEach((g, k) => {
+    const r = k % (m - 1), resto = n.slice(1), giro = [n[0], ...resto.slice(resto.length - r), ...resto.slice(0, resto.length - r)];
+    out[g] = Array.from({ length: m / 2 }, (_, i) => [giro[i], giro[m - 1 - i]]).map(([a, b]) => a === null ? [b, null] : [a, b]);
+  });
+  return out;
+}
+// Le sfide di un giorno con i punti fatti da ciascuno quel giorno
+export function sfideDel(S, g) {
+  const pt = Object.fromEntries(classifica(S, g).map(c => [c.id, c.oggi]));
+  return (calendarioSfide(S)[g] || []).map(([a, b]) => ({ a, b, pa: pt[a] ?? 0, pb: b ? pt[b] ?? 0 : null }));
+}
+// Classifica delle sfide: 3 punti la vittoria, 1 il pareggio. Contano i giorni finiti (tutti, a campo chiuso).
+export function classificaSfide(S, oggi = giornoDi(new Date())) {
+  const fin = S.lobby.stato === 'finito', R = Object.fromEntries(S.capi.map(c => [c.id, { ...c, v: 0, n: 0, p: 0, pt: 0, fatti: 0 }]));
+  for (const g of giorniCampo(S.lobby.set).filter(g => fin || g < oggi)) for (const x of sfideDel(S, g)) {
+    if (!x.b || !R[x.a] || !R[x.b]) continue;
+    const [A, B] = [R[x.a], R[x.b]]; A.fatti += x.pa; B.fatti += x.pb;
+    if (x.pa > x.pb) { A.v++; B.p++; A.pt += 3; } else if (x.pa < x.pb) { B.v++; A.p++; B.pt += 3; } else { A.n++; B.n++; A.pt++; B.pt++; }
+  }
+  const righe = Object.values(R).sort((a, b) => b.pt - a.pt || b.v - a.v || b.fatti - a.fatti || a.squadra.localeCompare(b.squadra));
+  righe.forEach((r, i) => r.pos = i && righe[i - 1].pt === r.pt && righe[i - 1].v === r.v && righe[i - 1].fatti === r.fatti ? righe[i - 1].pos : i + 1);
+  return righe;
+}
+
+// Premi di fine campo, calcolati dai dati
+export function premi(S) {
+  const { validi } = valuta(S), cl = classifica(S), out = [], st = statistiche(S);
+  const sf = cl.filter(c => c.malus < 0).sort((a, b) => a.malus - b.malus)[0];
+  if (sf) out.push({ id: 'sfortuna', titolo: 'Squadra più sfortunata', chi: sf.squadra, perche: `${-sf.malus} punti di malus` });
+  if (st.perCapo[0]?.n) out.push({ id: 'attivo', titolo: 'Capo più attivo', chi: st.perCapo[0].nome, perche: `${st.perCapo[0].n} event${st.perCapo[0].n === 1 ? 'o segnato' : 'i segnati'}` });
+  const giorni = {}, somma = {}, neg = {};
+  for (const e of validi) { const p = e.pt * molt(S, e.giorno); somma[e.r] = (somma[e.r] || 0) + p; if (p > 0) (giorni[e.r] ||= new Set()).add(e.giorno); if (p < 0) neg[e.r] = (neg[e.r] || 0) + p; }
+  const rg = id => S.ragazzi.find(r => r.id === id);
+  const co = Object.entries(giorni).filter(([r]) => rg(r)).sort((a, b) => b[1].size - a[1].size || (somma[b[0]] || 0) - (somma[a[0]] || 0))[0];
+  if (co && co[1].size > 1) out.push({ id: 'costante', titolo: 'Ragazzo più costante', chi: rg(co[0]).nome, perche: `punti in ${co[1].size} giorni diversi` });
+  const pa = Object.entries(neg).filter(([r]) => rg(r)).sort((a, b) => a[1] - b[1])[0];
+  if (pa) out.push({ id: 'pasticcione', titolo: 'Ragazzo più pasticcione', chi: rg(pa[0]).nome, perche: `${-pa[1]} punti di malus` });
+  if (imp(S, 'pronostici')) {
+    const giusti = {}; for (const x of S.pronostici || []) if (pronosticoGiusto(validi, x)) giusti[x.pid] = (giusti[x.pid] || 0) + 1;
+    const pr = Object.entries(giusti).sort((a, b) => b[1] - a[1])[0], c = pr && S.capi.find(c => c.id === pr[0]);
+    if (c) out.push({ id: 'profeta', titolo: 'Re dei pronostici', chi: c.nome, perche: `${pr[1]} pronostic${pr[1] === 1 ? 'o' : 'i'} azzeccat${pr[1] === 1 ? 'o' : 'i'}` });
+  }
+  if (imp(S, 'sfide')) { const t = classificaSfide(S)[0]; if (t?.v) out.push({ id: 'sfide', titolo: 'Imbattibile nelle sfide', chi: t.squadra, perche: `${t.v} sfid${t.v === 1 ? 'a vinta' : 'e vinte'}` }); }
+  return out;
+}
+
+// Riassunto di un campo chiuso, per l'albo d'oro
+export function riassunto(S, fine = giornoDi(new Date())) {
+  const cl = classifica(S), pr = S.ragazzi.length ? puntiRagazzi(S).slice(0, 3) : [];
+  return { nome: S.lobby.nome, inizio: S.lobby.set.inizio || '', fine, classifica: cl.slice(0, 3).map(c => ({ squadra: c.squadra, nome: c.nome, tot: c.tot, pos: c.pos })),
+    podio: pr.map(r => ({ nome: r.nome, sq: r.sq || '', tot: r.tot })), premi: premi(S).map(({ titolo, chi, perche }) => ({ titolo, chi, perche })) };
+}
+
+// Quanti scambi ha già fatto un capo, e se ne può fare ancora
+export const scambiFatti = (S, pid) => (S.scambi || []).filter(x => x.stato === 'accettato' && (x.da === pid || x.a === pid)).length;
+export function puoScambiare(S, pid, oggi = giornoDi(new Date())) {
+  if (S.lobby.stato !== 'campo' || !imp(S, 'scambi')) return false;
+  const fino = imp(S, 'scambiFino'), max = +imp(S, 'maxScambi') || 0;
+  return (!fino || oggi <= fino) && (!max || scambiFatti(S, pid) < max);
 }
 
 // Classifica di un solo giorno
