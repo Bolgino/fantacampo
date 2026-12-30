@@ -61,3 +61,5 @@ test('scambi: spenti, limite per capo, fino a un giorno', () => { const S = { ..
   S.lobby.set.maxScambi = 1; S.scambi.push({ stato: 'accettato', da: 'a', a: 'b' }); a.ok(!L.puoScambiare(S, 'a', '2027-07-20')); a.ok(!L.puoScambiare(S, 'b', '2027-07-20')); a.ok(L.puoScambiare(S, 'c', '2027-07-20'));
   S.lobby.set.scambiFino = '2027-07-21'; a.ok(L.puoScambiare(S, 'c', '2027-07-21')); a.ok(!L.puoScambiare(S, 'c', '2027-07-22'));
   delete S.lobby.set.scambi; a.ok(L.puoScambiare(S, 'c', '2027-07-21'), 'lobby vecchie: scambi attivi'); });
+test('squadre nascoste durante il mercato, per modalità', () => { const S = base({ mercato: 'asta', nascoste: { asta: false, turni: true, budget: false } }); S.lobby.stato = 'mercato';
+  a.ok(!L.nascoste(S)); S.lobby.set.mercato = 'turni'; a.ok(L.nascoste(S)); S.lobby.stato = 'campo'; a.ok(!L.nascoste(S), 'al campo si vedono'); delete S.lobby.set.nascoste; S.lobby.stato = 'mercato'; a.ok(!L.nascoste(S), 'lobby vecchie: visibili'); });

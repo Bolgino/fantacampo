@@ -45,6 +45,10 @@ Si usa il **codice di rientro**: Lobby → Modifica sul nome del capo → "Crea 
 
 I capi aggiunti a mano da chi gestisce entrano la prima volta con "Sono io".
 
+## Squadre segrete durante il mercato
+
+In Impostazioni, sotto Squadre, si sceglie per ogni modalità (asta, turni, budget) se durante il mercato ognuno vede solo la sua squadra. Le altre si scoprono quando inizia il campo. Chi gestisce può guardarle con "Mostra tutte". È un'opzione di gioco, non una protezione: i dati restano leggibili da chi è nella lobby, perché all'app servono per il mercato.
+
 ## Giochi in più
 
 Si accendono in Impostazioni → "Giochi in più", anche a campo iniziato:
