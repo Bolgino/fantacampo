@@ -199,3 +199,6 @@ nav button{position:relative}
 .copertina .piccolo{font-size:15px;opacity:.85}
 @media (min-width:900px){.pallino{position:static;margin-left:auto}}
 .passi button{flex:none;white-space:nowrap}
+.tre{display:flex;flex-wrap:wrap;gap:4px 20px}
+.riga-titolo{margin:10px 0 0;font-weight:650}
+.coperta{opacity:.85}.coperta .sq svg{filter:grayscale(.4)}

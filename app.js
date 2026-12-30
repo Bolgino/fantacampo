@@ -21,8 +21,9 @@ const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', casuale = n => Array.from(crypto
 
 // Novità: se su questo telefono l'ultima versione usata è più vecchia, un riquadro spiega cosa c'è di nuovo.
 // A ogni aggiornamento con novità da raccontare: aumenta VERSIONE e aggiungi una voce in cima a NOVITA.
-const VERSIONE = 4;
+const VERSIONE = 5;
 const NOVITA = [
+  { v: 5, titolo: 'Squadre segrete durante il mercato', voci: ['Chi gestisce può nascondere le squadre degli altri mentre si fanno, per ogni modalità (asta, turni, budget): si scoprono quando inizia il campo. Si sceglie in Impostazioni, sotto Squadre.'] },
   { v: 4, titolo: 'Nuovi giochi e un’app più chiara', voci: [
     'Sfide testa a testa: ogni giorno i capi si sfidano a coppie, con la loro classifica (da accendere in Impostazioni).',
     'Pronostico del giorno: la mattina indovini chi combinerà cosa e, se succede, prendi punti (da accendere in Impostazioni).',
@@ -167,7 +168,7 @@ function novita() {
   const nome = S.lobby.nome;
   if (p.stato !== ora.stato) notifica(nome, testoStato(ora.stato), 'stato');
   if (lo && (!p.lo || p.lo.r !== lo.r)) notifica(nome, `All’asta: ${rag(lo.r).nome}.`, 'asta');
-  else if (lo && p.lo?.pid === me && lo.pid && lo.pid !== me) notifica(nome, `${capo(lo.pid).nome} ha rilanciato su ${rag(lo.r).nome}: ${lo.prezzo} crediti.`, 'asta');
+  else if (lo && p.lo?.pid === me && lo.pid && lo.pid !== me) notifica(nome, `${L.nascoste(S) ? 'Un altro capo' : capo(lo.pid).nome} ha rilanciato su ${rag(lo.r).nome}: ${lo.prezzo} crediti.`, 'asta');
   if (ora.turno === me && p.turno !== me) notifica(nome, 'Tocca a te scegliere un ragazzo.', 'turno');
   for (const x of S.scambi) {
     if (x.stato === 'proposto' && x.a === me && !p.sc[x.id]) notifica(nome, `${capo(x.da).nome} ti propone uno scambio: ${rag(acqR(x.dai)).nome} per ${rag(acqR(x.ricevi)).nome}.`, 'scambio' + x.id);
@@ -285,6 +286,7 @@ function lobby() {
   <li><span>Segna gli eventi</span><b>${s.segna === 'tutti' ? 'ogni capo' : 'solo chi gestisce'}</b></li>
   <li><span>Campo</span><b>${s.inizio ? `dal ${data(s.inizio, { day: 'numeric', month: 'long' })}, ${s.giorni} giorni` : 'date da impostare'}</b></li>
   ${speciali().map(g => `<li><span>${esc(data(g))}</span><b>${MOLT[L.molt(S, g)]}</b></li>`).join('')}
+  <li><span>Squadre degli altri durante il mercato</span><b>${(s.nascoste || {})[s.mercato] ? 'nascoste fino all’inizio del campo' : 'si vedono'}</b></li>
   <li><span>Scambi</span><b>${L.imp(S, 'scambi') ? `sì${+L.imp(S, 'maxScambi') ? `, al massimo ${L.imp(S, 'maxScambi')} a testa` : ''}${L.imp(S, 'scambiFino') ? `, fino al ${esc(data(L.imp(S, 'scambiFino'), { day: 'numeric', month: 'long' }))}` : ''}: Squadre, Proponi uno scambio` : 'no'}</b></li>
   ${L.imp(S, 'sfide') ? '<li><span>Sfide testa a testa</span><b>ogni giorno, a coppie</b></li>' : ''}
   ${L.imp(S, 'pronostici') ? `<li><span>Pronostico del giorno</span><b>${+L.imp(S, 'ptPronostico')} punti se lo azzecchi, entro le ${esc(s.blocco)}</b></li>` : ''}
@@ -323,6 +325,8 @@ function impostazioni() {
   <h3>Squadre${m ? ' (bloccate: il mercato è già aperto)' : ''}</h3>
   <label>Come si formano<select id="s3" name="mercato" ${m}>${op({ asta: 'Asta con crediti, ogni ragazzo a un solo capo', turni: 'Scelta a turno, senza crediti', budget: 'Budget libero, un ragazzo può stare in più squadre' }, s.mercato)}</select></label>
   <div class="due"><label>Ragazzi per squadra<input id="s4" name="rosa" type="number" min="1" max="30" required value="${s.rosa}" ${m}></label><label>Crediti a testa<input id="s5" name="crediti" type="number" min="1" max="9999" required value="${s.crediti}" ${m}></label></div>
+  <p class="riga-titolo">Durante il mercato ognuno vede solo la sua squadra, e le altre si scoprono quando inizia il campo:</p>
+  <div class="tre">${Object.entries({ asta: 'con l’asta', turni: 'a turno', budget: 'con il budget' }).map(([k, t]) => `<label class="riga"><input id="n_${k}" name="n_${k}" type="checkbox" ${(s.nascoste || {})[k] ? 'checked' : ''}>${t}</label>`).join('')}</div>
   <h3>Formazione${c ? ' (bloccata: il campo è iniziato)' : ''}</h3>
   <label class="riga"><input id="s6" name="formazione" type="checkbox" ${s.formazione ? 'checked' : ''} ${c}>Ogni giorno si scelgono i titolari</label>
   <label class="riga"><input id="s7" name="capitano" type="checkbox" ${s.capitano ? 'checked' : ''} ${c}>Il capitano vale doppio, anche nei malus</label>
@@ -369,7 +373,7 @@ function mercato() {
   }
   const lo = S.lotto.find(x => x.id === 'corrente'), max = L.offertaMax(S, me);
   if (!lo && (!lib.length || S.capi.every(c => L.rosaDi(S, c.id).length >= s.rosa))) return finitoMercato();
-  return due(`${lo ? `<div class="lotto"><h1>${esc(rag(lo.r).nome)}</h1><p class="prezzo g">${lo.pid ? `${faz(capo(lo.pid), 48)}${lo.prezzo} crediti, ${esc(capo(lo.pid).squadra)}` : 'Nessuna offerta'}</p><small>${esc(rag(lo.r).sq)}</small>
+  return due(`${lo ? `<div class="lotto"><h1>${esc(rag(lo.r).nome)}</h1><p class="prezzo g">${lo.pid ? L.nascoste(S) ? lo.pid === me ? `${lo.prezzo} crediti: stai vincendo tu` : `${lo.prezzo} crediti, offerta di un altro capo` : `${faz(capo(lo.pid), 48)}${lo.prezzo} crediti, ${esc(capo(lo.pid).squadra)}` : 'Nessuna offerta'}</p><small>${esc(rag(lo.r).sq)}</small>
     <div class="fila">${[1, 5, 10].map(k => `<button class="blu" data-a="rilancia" data-v="${k}" ${lo.prezzo + k > max || lo.pid === me ? 'disabled' : ''}>+${k}</button>`).join('')}</div>
     ${ad ? `<div class="fila"><button data-a="aggiudica" ${lo.pid ? '' : 'disabled'}>Aggiudica</button><button data-a="ritira">Ritira</button></div>` : ''}</div>${selCome()}${mio}<p class="tenue">Puoi arrivare a ${max}: un credito resta da parte per ogni posto ancora vuoto.</p>`
     : `<h2>${ad ? 'Chi va all’asta?' : 'In attesa del prossimo ragazzo'}</h2>${mio}`}`, `<h3>${lib.length} ragazzi liberi</h3>${ad && !lo ? '<p class="tenue">Se fate l’asta a voce, usa “A mano” per registrare capo e prezzo.</p>' : ''}
@@ -383,7 +387,10 @@ function squadre() {
   const ord = [...cl].sort((a, b) => (b.id === me) - (a.id === me)), posso = campo && S.capi.some(c => c.id === me) && L.rosaDi(S, me).length;
   const puo = posso && L.puoScambiare(S, me, oggi()) && S.capi.some(c => c.id !== me && L.rosaDi(S, c.id).length), max = +L.imp(S, 'maxScambi');
   const box = campo && L.imp(S, 'scambi') && S.capi.some(c => c.id === me) ? `<section class="riquadro scambi-box"><h2>Scambi</h2><p class="tenue">${puo ? 'Proponi a un altro capo un tuo ragazzo in cambio di uno dei suoi. Se accetta, i punti fatti finora restano a chi li ha fatti.' : max && L.scambiFatti(S, me) >= max ? `Hai già fatto ${max === 1 ? 'uno scambio' : max + ' scambi'}: è il massimo.` : L.imp(S, 'scambiFino') && oggi() > L.imp(S, 'scambiFino') ? 'Il tempo degli scambi è finito.' : 'Per scambiare servono ragazzi in entrambe le squadre.'}${max ? ` Ne hai fatti ${L.scambiFatti(S, me)} su ${max}.` : ''}</p>${puo ? '<div class="fila"><button class="pieno" data-a="nuovoscambio">Proponi uno scambio</button></div>' : ''}</section>` : '';
-  return `${gioco && s.formazione && campo ? formazione(me) : ''}${campo ? scambi(me) : ''}${box}<div class="griglia">${ord.map(c => `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti', (a.storia || []).length && 'arrivato con uno scambio'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}${posso && c.id !== me && L.puoScambiare(S, me, oggi()) ? `<button class="filo" data-a="scambia" data-v="${a.id}">Scambia</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
+  const cela = L.nascoste(S) && !(admin() && ui.vediTutte);
+  const notaSq = L.nascoste(S) ? `<p class="nota">Durante il mercato vedi solo la tua squadra: le altre si scoprono quando inizia il campo.${admin() ? ` <button class="filo" data-a="vediTutte">${ui.vediTutte ? 'Nascondi di nuovo' : 'Mostra tutte (solo chi gestisce)'}</button>` : ''}</p>` : '';
+  const coperta = c => `<section class="coperta"><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}</p><p>${L.rosaDi(S, c.id).length} ragazz${L.rosaDi(S, c.id).length === 1 ? "o" : "i"} su ${s.rosa}</p><small>Si vedrà quando inizia il campo.</small></section>`;
+  return `${gioco && s.formazione && campo ? formazione(me) : ''}${campo ? scambi(me) : ''}${box}${notaSq}<div class="griglia">${ord.map(c => cela && c.id !== me ? coperta(c) : `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti', (a.storia || []).length && 'arrivato con uno scambio'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}${posso && c.id !== me && L.puoScambiare(S, me, oggi()) ? `<button class="filo" data-a="scambia" data-v="${a.id}">Scambia</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
 }
 // Proposte di scambio che riguardano il capo
 function scambi(me) {
@@ -583,10 +590,10 @@ const AZ = {
   rilancia(v) {
     const lo = S.lotto.find(x => x.id === 'corrente'), me = chi(), p = lo.prezzo + +v; if (p > L.offertaMax(S, me)) return;
     scrivi('lotto/corrente', { r: lo.r, pid: me, prezzo: p });
-    if (lo.pid && lo.pid !== me) avvisa([lo.pid], `${capo(me).nome} ha rilanciato su ${rag(lo.r).nome}: ${p} crediti.`, 'asta');
+    if (lo.pid && lo.pid !== me) avvisa([lo.pid], `${L.nascoste(S) ? 'Un altro capo' : capo(me).nome} ha rilanciato su ${rag(lo.r).nome}: ${p} crediti.`, 'asta');
   },
   ritira: () => togli('lotto/corrente'),
-  aggiudica() { const lo = S.lotto.find(x => x.id === 'corrente'); if (!lo?.pid) return; scrivi('acquisti/' + lo.r, { r: lo.r, pid: lo.pid, prezzo: lo.prezzo, ora: Date.now() }); togli('lotto/corrente'); avviso(`${rag(lo.r).nome} va a ${capo(lo.pid).squadra} per ${lo.prezzo}.`); avvisa([lo.pid], `${rag(lo.r).nome} va alla tua squadra per ${lo.prezzo} crediti.`, 'asta'); },
+  aggiudica() { const lo = S.lotto.find(x => x.id === 'corrente'); if (!lo?.pid) return; scrivi('acquisti/' + lo.r, { r: lo.r, pid: lo.pid, prezzo: lo.prezzo, ora: Date.now() }); togli('lotto/corrente'); avviso(L.nascoste(S) ? `${rag(lo.r).nome} aggiudicato per ${lo.prezzo} crediti.` : `${rag(lo.r).nome} va a ${capo(lo.pid).squadra} per ${lo.prezzo}.`); avvisa([lo.pid], `${rag(lo.r).nome} va alla tua squadra per ${lo.prezzo} crediti.`, 'asta'); },
   async amano(v) {
     const ok = S.capi.filter(c => L.offertaMax(S, c.id) > 0);
     const d = await dialogo(`<h3>Assegna ${esc(rag(v).nome)}</h3><label>Squadra<select name="pid">${ok.map(c => `<option value="${c.id}">${esc(c.squadra)} (max ${L.offertaMax(S, c.id)})</option>`).join('')}</select></label><label>Prezzo<input name="p" type="number" min="1" step="1" required value="1"></label>`, 'Assegna');
@@ -662,6 +669,7 @@ const AZ = {
   },
   resoconto: () => resoconto(),
   cltipo(v) { ui.cltipo = v; disegna(); },
+  vediTutte() { ui.vediTutte = !ui.vediTutte; disegna(); },
   novitaok() { novitaChiuse = true; try { localStorage.setItem(VER, VERSIONE); } catch {} disegna(); },
   async novitatutte() { await dialogo(`<h3>Novità</h3>${daRaccontare().map(n => `<h4>${esc(n.titolo)}</h4><ul class="punti">${n.voci.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}`, 'Ho capito', true); AZ.novitaok(); },
   async nuovoscambio() {
@@ -713,7 +721,7 @@ function aggiungiRegola(x) { const n = Math.max(-1, ...S.regole.map(r => +r.n ||
 function guida() {
   const s = S.lobby.set, m = { asta: 'all’asta: chi gestisce mette un ragazzo all’asta e chi offre di più lo prende', turni: 'a turno: ognuno sceglie un ragazzo quando tocca a lui', budget: 'con un budget: ognuno compra chi vuole con i suoi crediti' }[s.mercato];
   const p = [
-    ['1. Le squadre', `Ogni capo forma una squadra di ${s.rosa} ragazzi, ${m}. Si fa nella scheda Mercato.`],
+    ['1. Le squadre', `Ogni capo forma una squadra di ${s.rosa} ragazzi, ${m}. Si fa nella scheda Mercato.${(s.nascoste || {})[s.mercato] ? ' Durante il mercato vedi solo la tua squadra: le altre si scoprono quando inizia il campo.' : ''}`],
     ['2. Il campo', 'Quando un ragazzo combina qualcosa, chi lo vede lo segna in Segna: tocca il ragazzo, poi l’evento. I punti vanno alla squadra che ha quel ragazzo.'],
     s.formazione && ['Formazione', `Ogni giorno, entro le ${s.blocco}, scegli i ${s.titolari} titolari in Squadre: fanno punti solo loro${s.capitano ? ', e il capitano vale doppio' : ''}.`],
     L.imp(S, 'scambi') && ['Scambi', 'Durante il campo, in Squadre, premi “Proponi uno scambio”: scegli un capo, il ragazzo che vuoi e quello che dai. Se accetta, i punti fatti finora restano a chi li ha fatti.'],
@@ -764,6 +772,7 @@ const FORM = {
     for (const n of ['giorni', 'rosa', 'crediti', 'titolari']) if (usa(n)) s[n] = +d[n];
     for (const n of ['formazione', 'capitano']) if (usa(n)) s[n] = !!d[n];
     for (const n of ['scambi', 'sfide', 'pronostici', 'proposte']) s[n] = !!d[n];
+    s.nascoste = { asta: !!d.n_asta, turni: !!d.n_turni, budget: !!d.n_budget };
     s.maxScambi = +d.maxScambi || 0; s.scambiFino = d.scambiFino || ''; s.ptPronostico = Math.max(1, +d.ptPronostico || 3);
     // Si scrivono tutti i giorni, anche quelli normali: il salvataggio unisce le mappe e non toglierebbe un giorno
     // Si scrivono anche i giorni tornati normali: il salvataggio unisce le mappe e non toglierebbe una chiave

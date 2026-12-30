@@ -12,9 +12,12 @@ export const IMPOSTAZIONI = {
   sfide: false,           // testa a testa giornalieri
   pronostici: false, ptPronostico: 3,
   proposte: false,        // eventi inventati al volo durante il campo
+  nascoste: { asta: false, turni: false, budget: false },  // durante il mercato ognuno vede solo la sua squadra
 };
 // Lobby create prima dei giochi in più: valgono i valori di base
 export const imp = (S, k) => S.lobby.set[k] ?? IMPOSTAZIONI[k];
+// Durante il mercato, con la modalità in uso, le squadre degli altri restano nascoste?
+export const nascoste = S => S.lobby.stato === 'mercato' && !!(S.lobby.set.nascoste || {})[S.lobby.set.mercato];
 
 // freq: ogni = vale sempre, giorno = solo il primo della giornata, campo = solo il primo di tutto il campo
 export const EVENTI_BASE = [
