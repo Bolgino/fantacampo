@@ -46,7 +46,26 @@ service cloud.firestore {
       match /ragazzi/{r} { allow read: if dentro(); allow write: if admin(); }
       match /regole/{r} {
         allow read: if dentro();
-        allow write: if admin() && lob().stato in ['preparazione', 'mercato'];
+        // Durante il campo si aggiungono solo eventi nuovi, se gli eventi al volo sono attivi
+        allow create: if admin() && (lob().stato in ['preparazione', 'mercato']
+          || (lob().stato == 'campo' && lob().set.get('proposte', false) == true));
+        allow update, delete: if admin() && lob().stato in ['preparazione', 'mercato'];
+      }
+      // Eventi proposti dai capi durante il campo: li approva chi gestisce
+      match /proposte/{x} {
+        allow read: if dentro();
+        allow create: if dentro() && lob().stato == 'campo' && lob().set.get('proposte', false) == true
+          && request.resource.data.da == io() && request.resource.data.stato == 'proposto'
+          && request.resource.data.testo is string && request.resource.data.testo.size() <= 60
+          && request.resource.data.pt is int && request.resource.data.pt >= -10 && request.resource.data.pt <= 10;
+        allow update, delete: if admin();
+      }
+      // Pronostico del giorno: uno per capo e per giorno
+      match /pronostici/{f} {
+        allow read: if dentro();
+        allow create, update: if dentro() && lob().set.get('pronostici', false) == true && lob().stato == 'campo'
+          && request.resource.data.pid == io() && f == io() + '_' + request.resource.data.giorno;
+        allow delete: if admin();
       }
       // In asta e a turni l'id è quello del ragazzo: due capi non possono averlo entrambi.
       match /acquisti/{a} {
@@ -76,7 +95,7 @@ service cloud.firestore {
       // Proposte di scambio tra capi durante il campo: un ragazzo per un ragazzo
       match /scambi/{s} {
         allow read: if dentro();
-        allow create: if dentro() && lob().stato == 'campo' && request.resource.data.stato == 'proposto'
+        allow create: if dentro() && lob().stato == 'campo' && lob().set.get('scambi', true) == true && request.resource.data.stato == 'proposto'
           && (request.resource.data.da == io() || admin()) && request.resource.data.da != request.resource.data.a
           && acq(request.resource.data.dai).pid == request.resource.data.da && acq(request.resource.data.ricevi).pid == request.resource.data.a;
         allow update: if dentro() && resource.data.stato == 'proposto'

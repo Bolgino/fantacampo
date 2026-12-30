@@ -36,3 +36,28 @@ test('classifica del giorno e andamento', () => { const S = base(); acq(S, 'a', 
   const an = L.andamento(S, '2027-07-22'); a.deepEqual(an.giorni, ['2027-07-20', '2027-07-21', '2027-07-22']); a.deepEqual(an.serie.a, [1, 1, 1]); a.deepEqual(an.serie.b, [0, 2, 2]); });
 test('statistiche', () => { const S = base(); ev(S, '1', 'z', 1); ev(S, '2', 'z', 2, '2027-07-20', 'b'); ev(S, '3', 'z', 3, '2027-07-20', 'b'); ev(S, '3', 'x', 4); S.eventi[3].annullato = true;
   const st = L.statistiche(S); a.equal(st.perCapo[0].id, 'b'); a.equal(st.perCapo[0].n, 2); a.equal(st.perCapo.find(c => c.id === 'a').n, 1); a.deepEqual(st.perEvento.map(r => [r.id, r.n]), [['z', 3]]); });
+test('sfide: ogni giorno tutti contro tutti, con uno che riposa se dispari', () => { const S = base({ giorni: 3 });
+  const cal = L.calendarioSfide(S), gg = Object.keys(cal); a.equal(gg.length, 3);
+  const coppie = new Set(); for (const g of gg) { const n = cal[g].flat().filter(Boolean); a.deepEqual([...n].sort(), ['a', 'b', 'c'], 'ognuno una volta al giorno'); a.equal(cal[g].filter(([, b]) => b === null).length, 1, 'uno riposa');
+    for (const [x, y] of cal[g]) if (y) coppie.add([x, y].sort().join()); }
+  a.deepEqual([...coppie].sort(), ['a,b', 'a,c', 'b,c'], 'in tre giorni si incontrano tutti'); });
+test('sfide: classifica a punti (3 vittoria, 1 pareggio), solo giorni finiti', () => { const S = { ...base({ giorni: 2 }), capi: ['a', 'b'].map(id => ({ id, nome: id, squadra: id })) }; S.lobby.ordine = ['a', 'b'];
+  acq(S, 'a', '1'); acq(S, 'b', '2'); ev(S, '1', 'z', 1); ev(S, '1', 'z', 2); ev(S, '2', 'z', 3); ev(S, '2', 'z', 4, '2027-07-21'); ev(S, '1', 'z', 5, '2027-07-21');
+  let c = Object.fromEntries(L.classificaSfide(S, '2027-07-21').map(r => [r.id, [r.v, r.n, r.p, r.pt]])); a.deepEqual(c, { a: [1, 0, 0, 3], b: [0, 0, 1, 0] }, 'il giorno in corso non conta');
+  c = Object.fromEntries(L.classificaSfide(S, '2027-07-22').map(r => [r.id, [r.v, r.n, r.p, r.pt]])); a.deepEqual(c, { a: [1, 1, 0, 4], b: [0, 1, 1, 1] }, 'pareggio il secondo giorno');
+  a.deepEqual(L.sfideDel(S, '2027-07-20'), [{ a: 'a', b: 'b', pa: 2, pb: 1 }]); });
+test('pronostico giusto: punti in più, solo se l’evento vale', () => { const S = { ...base({ pronostici: true, ptPronostico: 3 }), pronostici: [] }; acq(S, 'b', '1');
+  S.pronostici.push({ pid: 'a', giorno: '2027-07-20', r: '1', regola: 'y' }, { pid: 'c', giorno: '2027-07-20', r: '2', regola: 'y' });
+  ev(S, '1', 'y', 1); let c = Object.fromEntries(L.classifica(S).map(r => [r.id, r.tot])); a.deepEqual(c, { a: 3, b: 2, c: 0 });
+  S.eventi[0].annullato = true; a.equal(L.classifica(S).find(r => r.id === 'a').tot, 0, 'evento annullato: pronostico non vale');
+  S.lobby.set.pronostici = false; S.eventi[0].annullato = false; a.equal(L.classifica(S).find(r => r.id === 'a').tot, 0, 'gioco spento: niente punti'); });
+test('premi e riassunto di fine campo', () => { const S = { ...base({ pronostici: true, sfide: true }), pronostici: [{ pid: 'c', giorno: '2027-07-21', r: '2', regola: 'z' }] };
+  acq(S, 'a', '1'); acq(S, 'b', '2'); ev(S, '1', 'x', 1); ev(S, '2', 'z', 2); ev(S, '2', 'z', 3, '2027-07-21', 'b'); ev(S, '2', 'y', 4, '2027-07-22', 'b'); ev(S, '3', 'x', 5, '2027-07-22', 'b'); S.eventi.at(-1).annullato = false;
+  const p = Object.fromEntries(L.premi(S).map(x => [x.id, x.chi]));
+  a.equal(p.sfortuna, 'a'); a.equal(p.attivo, 'b'); a.equal(p.costante, '2'); a.equal(p.pasticcione, '1'); a.equal(p.profeta, 'c');
+  const r = L.riassunto(S, '2027-07-22'); a.equal(r.classifica[0].squadra, 'b'); a.equal(r.podio[0].nome, '2'); a.ok(r.premi.length >= 5); });
+test('scambi: spenti, limite per capo, fino a un giorno', () => { const S = { ...base(), scambi: [] }; S.lobby.stato = 'campo';
+  a.ok(L.puoScambiare(S, 'a', '2027-07-20')); S.lobby.set.scambi = false; a.ok(!L.puoScambiare(S, 'a', '2027-07-20')); S.lobby.set.scambi = true;
+  S.lobby.set.maxScambi = 1; S.scambi.push({ stato: 'accettato', da: 'a', a: 'b' }); a.ok(!L.puoScambiare(S, 'a', '2027-07-20')); a.ok(!L.puoScambiare(S, 'b', '2027-07-20')); a.ok(L.puoScambiare(S, 'c', '2027-07-20'));
+  S.lobby.set.scambiFino = '2027-07-21'; a.ok(L.puoScambiare(S, 'c', '2027-07-21')); a.ok(!L.puoScambiare(S, 'c', '2027-07-22'));
+  delete S.lobby.set.scambi; a.ok(L.puoScambiare(S, 'c', '2027-07-21'), 'lobby vecchie: scambi attivi'); });

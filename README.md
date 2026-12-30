@@ -45,6 +45,21 @@ Si usa il **codice di rientro**: Lobby → Modifica sul nome del capo → "Crea 
 
 I capi aggiunti a mano da chi gestisce entrano la prima volta con "Sono io".
 
+## Giochi in più
+
+Si accendono in Impostazioni → "Giochi in più", anche a campo iniziato:
+- **Scambi** (accesi di base): in Squadre, "Proponi uno scambio". Si può fissare un massimo per capo e un ultimo giorno.
+- **Sfide testa a testa**: ogni giorno i capi si sfidano a coppie (girone all'italiana; con un numero dispari, a turno uno riposa). In Classifica c'è la scheda Sfide: 3 punti la vittoria, 1 il pareggio.
+- **Pronostico del giorno**: in Segna, entro l'ora del blocco, si indovina chi combinerà cosa. Se succede, punti in più.
+- **Eventi al volo**: da Segna un capo propone un evento nuovo; chi gestisce lo approva in Segna o in Lobby.
+
+A fine campo compaiono i **premi** e il campo entra nell'**albo d'oro**: nella schermata iniziale di ogni telefono che l'ha visto, e nelle lobby create con "Nuova lobby con queste regole".
+
+## Novità
+
+Quando l'app si accorge che su un telefono era stata usata una versione vecchia, mostra un riquadro con le novità.
+A ogni aggiornamento con novità da raccontare: in `app.js` aumenta `VERSIONE` e aggiungi una voce in cima a `NOVITA`.
+
 ## Avvisi
 
 Si attivano da Lobby → "Attiva gli avvisi", su ogni telefono. Avvisano di rilanci all'asta, del proprio turno, degli scambi, di inizio e fine campo e di mezz'ora prima del blocco della formazione.
