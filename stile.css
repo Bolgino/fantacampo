@@ -208,3 +208,9 @@ nav button{position:relative}
 .archivio summary::-webkit-details-marker{display:none}
 .archivio summary h2{margin:0}.archivio summary h2::after{content:' ▸';font-size:.7em}.archivio[open] summary h2::after{content:' ▾'}
 .archivio summary small{font-size:.6em;opacity:.7}
+[hidden]{display:none!important}
+.cerca{margin:8px 0;width:100%}
+button.nome{all:unset;cursor:pointer;font:inherit;font-weight:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+button.nome:focus-visible{outline:2px solid var(--pino);outline-offset:2px}
+.totale{display:flex;align-items:center;gap:10px;font-weight:700}
+.breve h4{margin-top:12px}

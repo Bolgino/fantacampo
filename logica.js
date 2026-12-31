@@ -13,6 +13,10 @@ export const IMPOSTAZIONI = {
   pronostici: false, ptPronostico: 3,
   proposte: false,        // eventi inventati al volo durante il campo
   nascoste: { asta: false, turni: false, budget: false },  // durante il mercato ognuno vede solo la sua squadra
+  riparazione: false,     // mercato di riparazione durante il campo
+  mvp: false, ptMvp: 3,   // ragazzo del giorno votato dai capi
+  jolly: false,           // un jolly a testa: raddoppio o scudo
+  giornata: false,        // la giornata in breve
 };
 // Lobby create prima dei giochi in più: valgono i valori di base
 export const imp = (S, k) => S.lobby.set[k] ?? IMPOSTAZIONI[k];
@@ -52,7 +56,7 @@ export const giornoAperto = (set, ora = new Date()) => giorniCampo(set).find(g =
 export const rosaDi = (S, pid) => S.acquisti.filter(a => a.pid === pid).sort((a, b) => a.ora - b.ora);
 export const speso = (S, pid) => rosaDi(S, pid).reduce((s, a) => s + (+a.prezzo || 0), 0);
 export const crediti = (S, pid) => S.lobby.set.crediti - speso(S, pid);
-export const liberi = S => { const presi = new Set(S.acquisti.map(a => a.r)); return S.ragazzi.filter(r => !presi.has(r.id)); };
+export const liberi = S => { const presi = new Set(S.acquisti.filter(a => a.pid).map(a => a.r)); return S.ragazzi.filter(r => !presi.has(r.id)); };
 
 // Offerta massima: resta almeno 1 credito per ogni posto ancora da riempire
 export function offertaMax(S, pid) {
@@ -95,7 +99,7 @@ export function doppioni(S) {
 }
 
 // Chi possiede un acquisto in un istante: dopo uno scambio i punti fatti prima restano al vecchio capo
-export const proprietario = (a, t) => { for (const h of a.storia || []) if (t < h.fino) return h.pid; return a.pid; };
+export const proprietario = (a, t) => { if (a.dal && t < a.dal) return ''; for (const h of a.storia || []) if (t < h.fino) return h.pid; return a.pid; };
 // Moltiplicatore della giornata (giornate speciali)
 export const molt = (S, g) => +(S.lobby.set.molt || {})[g] || 1;
 const inizioDi = g => { const [a, m, d] = g.split('-').map(Number); return new Date(a, m - 1, d).getTime(); };
@@ -115,6 +119,7 @@ export function schierati(S, pid, giorno) {
 export function classifica(S, oggi = giornoDi(new Date())) {
   const { validi } = valuta(S), { formazione } = S.lobby.set;
   const R = Object.fromEntries(S.capi.map(c => [c.id, { ...c, tot: 0, oggi: 0, perR: {}, malus: 0, bonus: 0 }])), cache = {};
+  const jo = imp(S, 'jolly') ? Object.fromEntries((S.jolly || []).map(j => [j.id, j])) : {};
   for (const e of validi) {
     const m = molt(S, e.giorno);
     for (const a of S.acquisti) {
@@ -122,9 +127,20 @@ export function classifica(S, oggi = giornoDi(new Date())) {
       const pid = proprietario(a, e.ora), c = R[pid]; if (!c) continue;
       let f = 1;
       if (formazione) { const s = cache[pid + e.giorno] ||= schierati(S, pid, e.giorno); f = s.tit.includes(e.r) ? (s.cap === e.r ? 2 : 1) : 0; }
-      const p = e.pt * f * m;
+      let p = e.pt * f * m; const j = jo[pid];
+      if (j?.tipo === 'raddoppio' && j.r === e.r && j.giorno === e.giorno) p *= 2;
+      if (j?.tipo === 'scudo' && j.evento === e.id && p < 0) p = 0;
       c.tot += p; c.perR[e.r] = (c.perR[e.r] || 0) + p; if (p < 0) c.malus += p;
       if (e.giorno === oggi) c.oggi += p;
+    }
+  }
+  // Ragazzo del giorno: punti a chi lo ha in squadra a fine giornata, quando la giornata è chiusa
+  if (imp(S, 'mvp')) {
+    const pt = +imp(S, 'ptMvp') || 0;
+    for (const g of Object.keys(S.lobby.mvpChiusi || {})) {
+      if (!S.lobby.mvpChiusi[g]) continue;
+      const fine = inizioDi(piuGiorni(g, 1)) - 1;
+      for (const r of mvpDel(S, g).vincitori) for (const a of S.acquisti) if (a.r === r) { const c = R[proprietario(a, fine)]; if (c) { c.tot += pt; c.bonus += pt; if (g === oggi) c.oggi += pt; } }
     }
   }
   // Pronostici azzeccati: punti in più al capo
@@ -136,6 +152,52 @@ export function classifica(S, oggi = giornoDi(new Date())) {
   righe.forEach((r, i) => r.pos = i && righe[i - 1].tot === r.tot ? righe[i - 1].pos : i + 1);
   return righe;
 }
+
+// Voti per il ragazzo del giorno: chi ne prende di più (anche a pari merito)
+export function mvpDel(S, g) {
+  const n = {}; for (const v of S.voti || []) if (v.giorno === g && v.r) n[v.r] = (n[v.r] || 0) + 1;
+  const max = Math.max(0, ...Object.values(n));
+  return { voti: n, max, vincitori: max ? Object.keys(n).filter(r => n[r] === max) : [], chiuso: !!(S.lobby.mvpChiusi || {})[g] };
+}
+// Classifica delle squadriglie dei ragazzi: i punti dei loro ragazzi, senza capi né formazioni
+export function classificaSquadriglie(S, g = '') {
+  const { validi } = valuta(S), sq = {}, di = Object.fromEntries(S.ragazzi.map(r => [r.id, r.sq || '']));
+  for (const r of S.ragazzi) if (r.sq) sq[r.sq] ||= { sq: r.sq, tot: 0, n: 0, oggi: 0 };
+  for (const r of S.ragazzi) if (r.sq) sq[r.sq].n++;
+  for (const e of validi) { const q = di[e.r]; if (!q || (g && e.giorno !== g)) continue; sq[q].tot += e.pt * molt(S, e.giorno); }
+  const righe = Object.values(sq).sort((a, b) => b.tot - a.tot || a.sq.localeCompare(b.sq));
+  righe.forEach((r, i) => r.pos = i && righe[i - 1].tot === r.tot ? righe[i - 1].pos : i + 1);
+  return righe;
+}
+// Eventi in ordine di uso: i più segnati prima
+export function frequenti(S) {
+  const n = {}; for (const e of S.eventi) if (!e.annullato) n[e.regola] = (n[e.regola] || 0) + 1;
+  return S.regole.filter(r => n[r.id]).sort((a, b) => n[b.id] - n[a.id] || (+a.n || 0) - (+b.n || 0)).map(r => ({ ...r, volte: n[r.id] }));
+}
+// La storia di un ragazzo, giorno per giorno
+export function storiaRagazzo(S, r) {
+  const { validi, superati } = valuta(S), gg = {};
+  for (const e of [...S.eventi].filter(e => e.r === r && !e.annullato).sort((a, b) => a.ora - b.ora)) {
+    const reg = S.regole.find(x => x.id === e.regola) || {}, vale = validi.some(v => v.id === e.id);
+    (gg[e.giorno] ||= []).push({ ...e, testo: reg.testo || 'evento tolto', pt: vale ? (+reg.pt || 0) * molt(S, e.giorno) : 0, vale, superato: superati.has(e.id) });
+  }
+  const tot = Object.values(gg).flat().reduce((s, e) => s + e.pt, 0);
+  return { giorni: Object.keys(gg).sort().map(g => ({ g, eventi: gg[g], tot: gg[g].reduce((s, e) => s + e.pt, 0) })), tot, squadre: S.acquisti.filter(a => a.r === r && a.pid).map(a => a.pid) };
+}
+// La giornata in breve: gli eventi che hanno pesato di più, chi è salito e chi è sceso, sfide e ragazzo del giorno
+export function giornata(S, g) {
+  const { validi } = valuta(S), gg = giorniCampo(S.lobby.set), i = gg.indexOf(g);
+  const ev = validi.filter(e => e.giorno === g).map(e => ({ ...e, p: e.pt * molt(S, e.giorno) }))
+    .sort((a, b) => (!!b.nota - !!a.nota) || Math.abs(b.p) - Math.abs(a.p) || a.ora - b.ora).slice(0, 3);
+  const { serie } = andamento(S, g), pos = k => { const v = S.capi.map(c => [c.id, k < 0 ? 0 : serie[c.id][k] ?? 0]).sort((a, b) => b[1] - a[1]); return Object.fromEntries(v.map(([id, x]) => [id, 1 + v.filter(y => y[1] > x).length])); };
+  const ieri = pos(i - 1), ora = pos(i), salti = S.capi.map(c => ({ id: c.id, da: ieri[c.id], a: ora[c.id], d: ieri[c.id] - ora[c.id] }));
+  const su = i > 0 ? salti.filter(x => x.d > 0).sort((a, b) => b.d - a.d)[0] : null, giu = i > 0 ? salti.filter(x => x.d < 0).sort((a, b) => a.d - b.d)[0] : null;
+  const cl = classifica(S, g).sort((a, b) => b.oggi - a.oggi);
+  return { g, eventi: ev, su: su || null, giu: giu || null, migliore: cl[0]?.oggi > 0 ? cl[0] : null, sfide: imp(S, 'sfide') ? sfideDel(S, g) : [], mvp: imp(S, 'mvp') ? mvpDel(S, g) : null, n: validi.filter(e => e.giorno === g).length };
+}
+// Mercato di riparazione: chi un capo può prendere al posto di uno dei suoi
+export const riparabili = (S, pid) => S.lobby.set.mercato === 'budget' ? S.ragazzi.filter(r => !S.acquisti.some(a => a.pid === pid && a.r === r.id)) : liberi(S);
+export const riparazioneAperta = S => S.lobby.stato === 'campo' && imp(S, 'riparazione') && !!S.lobby.riparazioneAperta;
 
 // Il pronostico è giusto se quel ragazzo, quel giorno, ha fatto quell'evento (e l'evento vale)
 export const pronosticoGiusto = (validi, x) => validi.some(e => e.giorno === x.giorno && e.r === x.r && e.regola === x.regola);

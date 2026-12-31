@@ -8,6 +8,11 @@ service cloud.firestore {
       function admin() { return dentro() && lob().admins.get(io(), false) == true; }
       function ospite() { return lob().get('host', ''); }
       function acq(x) { return get(/databases/$(database)/documents/lobby/$(l)/acquisti/$(x)).data; }
+      // Mercato di riparazione: aperto da chi gestisce, una volta per capo (vedi riparazioni)
+      function riparazione() { return lob().stato == 'campo' && lob().set.get('riparazione', false) == true && lob().get('riparazioneAperta', false) == true; }
+      // Chi gestisce scrive tutto solo in preparazione: serve per ricaricare una copia di sicurezza
+      function ricarica() { return admin() && lob().stato == 'preparazione'; }
+      function ripara() { return get(/databases/$(database)/documents/lobby/$(l)/riparazioni/$(io())).data; }
       // Codice di rientro: vale 15 minuti al massimo e solo per il capo per cui è stato creato
       function rientro(k, p) {
         return k is string && k.size() >= 8 && exists(/databases/$(database)/documents/lobby/$(l)/rientri/$(k))
@@ -54,7 +59,7 @@ service cloud.firestore {
       // Eventi proposti dai capi durante il campo: li approva chi gestisce
       match /proposte/{x} {
         allow read: if dentro();
-        allow create: if dentro() && lob().stato == 'campo' && lob().set.get('proposte', false) == true
+        allow create: if ricarica() || dentro() && lob().stato == 'campo' && lob().set.get('proposte', false) == true
           && request.resource.data.da == io() && request.resource.data.stato == 'proposto'
           && request.resource.data.testo is string && request.resource.data.testo.size() <= 60
           && request.resource.data.pt is int && request.resource.data.pt >= -10 && request.resource.data.pt <= 10;
@@ -63,9 +68,30 @@ service cloud.firestore {
       // Pronostico del giorno: uno per capo e per giorno
       match /pronostici/{f} {
         allow read: if dentro();
-        allow create, update: if dentro() && lob().set.get('pronostici', false) == true && lob().stato == 'campo'
-          && request.resource.data.pid == io() && f == io() + '_' + request.resource.data.giorno;
+        allow create, update: if ricarica() || (dentro() && lob().set.get('pronostici', false) == true && lob().stato == 'campo'
+          && request.resource.data.pid == io() && f == io() + '_' + request.resource.data.giorno);
         allow delete: if admin();
+      }
+      // Ragazzo del giorno: un voto per capo e per giorno, finché chi gestisce non chiude la giornata
+      match /voti/{f} {
+        allow read: if dentro();
+        allow create, update: if ricarica() || (dentro() && lob().set.get('mvp', false) == true && lob().stato in ['campo', 'finito']
+          && request.resource.data.pid == io() && f == io() + '_' + request.resource.data.giorno
+          && lob().get('mvpChiusi', {}).get(request.resource.data.giorno, false) == false);
+        allow delete: if admin();
+      }
+      // Jolly: uno a testa per tutto il campo, non si cambia
+      match /jolly/{p} {
+        allow read: if dentro();
+        allow create: if ricarica() || (dentro() && lob().set.get('jolly', false) == true && lob().stato == 'campo' && p == io()
+          && request.resource.data.tipo in ['raddoppio', 'scudo']);
+        allow update, delete: if admin();
+      }
+      // Mercato di riparazione: una scelta per capo (chi lascia e chi prende)
+      match /riparazioni/{p} {
+        allow read: if dentro();
+        allow create: if ricarica() || (dentro() && riparazione() && p == io());
+        allow update, delete: if admin();
       }
       // In asta e a turni l'id è quello del ragazzo: due capi non possono averlo entrambi.
       match /acquisti/{a} {
@@ -86,16 +112,27 @@ service cloud.firestore {
                  && ((x.pid == sc.da && !(k in x.get('scambi', []))) || (x.pid == sc.a && k in x.get('scambi', [])))));
         }
         allow read: if dentro();
+        // Chi lascia un ragazzo lo rimette libero; chi lo prende ne diventa il proprietario da quel momento
+        function riparato() {
+          let prima = resource.data.get('storia', []);
+          let dopo = request.resource.data.get('storia', []);
+          return riparazione() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pid', 'storia'])
+            && dopo.size() == prima.size() + 1 && dopo[dopo.size() - 1].pid == resource.data.pid
+            && ((resource.data.pid == io() && request.resource.data.pid == '' && a == ripara().lascia)
+             || (resource.data.pid == '' && request.resource.data.pid == io() && resource.data.r == ripara().prendi));
+        }
         allow create: if admin() || (dentro() && request.resource.data.pid == io() && lob().stato == 'mercato' && (
           (lob().set.mercato == 'turni' && a == request.resource.data.r) ||
-          (lob().set.mercato == 'budget' && a == io() + '_' + request.resource.data.r)));
-        allow update: if admin() || (dentro() && scambiato());
+          (lob().set.mercato == 'budget' && a == io() + '_' + request.resource.data.r)))
+          || (dentro() && riparazione() && request.resource.data.pid == io() && request.resource.data.r == ripara().prendi && request.resource.data.dal is int
+            && ((lob().set.mercato == 'budget' && a == io() + '_' + request.resource.data.r) || (lob().set.mercato != 'budget' && a == request.resource.data.r)));
+        allow update: if admin() || (dentro() && (scambiato() || riparato()));
         allow delete: if admin() || (dentro() && resource.data.pid == io() && lob().stato == 'mercato' && lob().set.mercato == 'budget');
       }
       // Proposte di scambio tra capi durante il campo: un ragazzo per un ragazzo
       match /scambi/{s} {
         allow read: if dentro();
-        allow create: if dentro() && lob().stato == 'campo' && lob().set.get('scambi', true) == true && request.resource.data.stato == 'proposto'
+        allow create: if ricarica() || dentro() && lob().stato == 'campo' && lob().set.get('scambi', true) == true && request.resource.data.stato == 'proposto'
           && (request.resource.data.da == io() || admin()) && request.resource.data.da != request.resource.data.a
           && acq(request.resource.data.dai).pid == request.resource.data.da && acq(request.resource.data.ricevi).pid == request.resource.data.a;
         allow update: if dentro() && resource.data.stato == 'proposto'
