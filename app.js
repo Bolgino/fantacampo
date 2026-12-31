@@ -169,6 +169,11 @@ function novita() {
   const me = S.pid, lo = S.lotto.find(x => x.id === 'corrente') || null, turno = S.lobby.stato === 'mercato' && S.lobby.set.mercato === 'turni' ? L.diTurno(S) : null;
   const ora = { stato: S.lobby.stato, lo, turno, sc: Object.fromEntries(S.scambi.map(x => [x.id, x.stato])) };
   completaScambi();
+  // Campi chiusi prima che l'app salvasse il riassunto: lo calcola chi apre la lobby, e chi gestisce lo salva per tutti
+  if (S.lobby.stato === 'finito' && !S.lobby.riassunto) {
+    const r = L.riassunto(S, L.giorniCampo(S.lobby.set).at(-1) || oggi()); alboLocale.metti({ ...r, codice: S.codice, dove: A.tipo });
+    if (admin() && !tentati.has('riassunto' + S.codice)) { tentati.add('riassunto' + S.codice); scrivi('', { riassunto: r }, true); }
+  }
   // La vecchia spunta "Cambia telefono" non c'è più: chi gestisce chiude quelle rimaste aperte su capi già collegati
   if (admin() && A.tipo === 'condivisa') for (const c of S.capi) if (c.aperto && c.uid && !tentati.has('ap' + c.id) && (c.id !== S.lobby.host || host())) { tentati.add('ap' + c.id); scrivi('capi/' + c.id, { aperto: false }, true); }
   const p = prec; prec = ora; if (!p) return;
@@ -812,7 +817,8 @@ const AZ = {
     const x = JSON.parse(b.dataset.l), m = mem.get().find(q => q.codice === x.codice);
     const fz = ['🥇', '🥈', '🥉'];
     const r = await dialogo(`<h3>🏆 ${esc(x.nome)}</h3>${x.inizio ? `<p class="tenue">Dal ${esc(data(x.inizio, { day: 'numeric', month: 'long', year: 'numeric' }))}</p>` : ''}
-      <h4>Squadre</h4><ol class="elenco">${(x.classifica || []).map((c, i) => `<li><span class="num pos">${fz[i] || c.pos}</span><span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
+      ${x.classifica?.length ? '' : '<p>I dettagli di questo campo compaiono dopo che lo apri una volta.</p>'}
+      ${x.classifica?.length ? '<h4>Squadre</h4>' : ''}<ol class="elenco">${(x.classifica || []).map((c, i) => `<li><span class="num pos">${fz[i] || c.pos}</span><span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
       ${x.podio?.length ? `<h4>Ragazzi</h4><ol class="elenco">${x.podio.map((r, i) => `<li><span class="num pos">${fz[i]}</span><span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span><span class="num t">${pti(r.tot)}</span></li>`).join('')}</ol>` : ''}
       ${x.premi?.length ? `<h4>Premi</h4><ul class="elenco">${x.premi.map(p => `<li><span class="c"><small>${esc(p.titolo)}</small><b>${esc(p.chi)}</b><small>${esc(p.perche)}</small></span></li>`).join('')}</ul>` : ''}`, m && !S ? 'Apri la lobby' : 'Chiudi', !(m && !S));
     if (r && m && !S) apri(m.codice, m.dove);
