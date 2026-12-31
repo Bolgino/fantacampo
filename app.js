@@ -121,7 +121,14 @@ const reg = r => S.regole.find(x => x.id === r) || { testo: 'evento tolto', pt: 
 const faz = (c, l) => fazzolettone(coloriDi(c, S.capi), l);
 // Ogni squadriglia ha sempre lo stesso guidone
 const gui = r => r.sq ? guidone([...new Set(S.ragazzi.map(x => x.sq).filter(Boolean))].sort().indexOf(r.sq)) : '';
-const notte = () => { const h = new Date().getHours(); return S?.lobby?.stato === 'finito' || h >= 21 || h < 6; };
+// Giorno o notte come fuori dalla tenda: alba e tramonto calcolati per il nord Italia (45° di latitudine),
+// con l'ora legale del telefono. Un quarto d'ora di crepuscolo prima del buio e dopo l'alba.
+const notte = (t = new Date()) => {
+  const g = Math.floor((t - new Date(t.getFullYear(), 0, 0)) / 864e5), dec = -23.44 * Math.cos(2 * Math.PI * (g + 10) / 365) * Math.PI / 180, lat = 45 * Math.PI / 180;
+  const durata = 24 / Math.PI * Math.acos(-Math.tan(lat) * Math.tan(dec)), legale = t.getTimezoneOffset() < new Date(t.getFullYear(), 0, 1).getTimezoneOffset();
+  const mezzodi = 12.2 + (legale ? 1 : 0), h = t.getHours() + t.getMinutes() / 60, crepuscolo = .25;
+  return h < mezzodi - durata / 2 - crepuscolo || h > mezzodi + durata / 2 + crepuscolo;
+};
 // Da PC la scena si allarga e le sezioni vanno su due colonne
 const pc = matchMedia('(min-width:900px)'); pc.addEventListener('change', () => disegna());
 const due = (a, b, c = '') => `<div class="col ${c}"><section>${a}</section><section>${b}</section></div>`;
@@ -990,7 +997,12 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-dado
 app.addEventListener('change', e => { const c = e.target.dataset.c; if (c) { ui[c] = e.target.value; e.target.dataset.mosso = ''; disegna(); } });
 addEventListener('online', disegna); addEventListener('offline', disegna);
 // A mezzanotte o all'ora di blocco la pagina si aggiorna da sola
-setInterval(() => { if (S && !$('#dialogo').open) { const g = oggi(); if (ui.ieri && ui.ieri !== g) ui.giorno = null; ui.ieri = g; disegna(); } promemoria(); }, 60000);
+let eraNotte = notte();
+setInterval(() => {
+  if (S && !$('#dialogo').open) { const g = oggi(); if (ui.ieri && ui.ieri !== g) ui.giorno = null; ui.ieri = g; disegna(); }
+  else if (!S && !$('#dialogo').open && notte() !== eraNotte) disegna();   // la schermata iniziale cambia cielo al tramonto e all'alba
+  eraNotte = notte(); promemoria();
+}, 60000);
 // Mezz'ora prima del blocco della formazione, una volta al giorno
 function promemoria() {
   if (!pronto() || S.lobby.stato !== 'campo' || !S.lobby.set.formazione || !S.capi.some(c => c.id === S.pid)) return;
