@@ -11,7 +11,7 @@ const data = (g, o = { weekday: 'long', day: 'numeric', month: 'long' }) => { co
 const oraDi = t => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 const FREQ = { ogni: 'Vale ogni volta', giorno: 'Solo il primo di ogni giorno', campo: 'Solo il primo del campo' };
 const MERCATO = { asta: 'Asta con crediti', turni: 'Scelta a turno', budget: 'Budget libero' };
-const COLL = ['capi', 'ragazzi', 'regole', 'acquisti', 'eventi', 'formazioni', 'lotto', 'scambi', 'proposte', 'pronostici'];
+const COLL = ['capi', 'ragazzi', 'regole', 'acquisti', 'eventi', 'formazioni', 'lotto', 'scambi', 'proposte', 'pronostici', 'voti', 'jolly', 'riparazioni'];
 const MOLT = { 1: 'normale', 2: 'punti doppi', 3: 'punti tripli', 0.5: 'punti dimezzati' };
 // Nomi di squadra suggeriti dal dado
 const NOMI = ['Gli Umpa Lumpa del Bivacco', 'Biglietto d’Oro', 'Fondente al 70%', 'Gavetta di Cioccolata', 'Cioccolata da Hike', 'Le Barrette d’Emergenza', 'Si Scioglie al Primo Sole', 'Il Fiume di Cioccolato', 'I Lupi della Brace', 'Pentole Lucide', 'Scarponi Bagnati', 'Tenda Storta', 'Nodo Piano', 'Cambusa Segreta', 'Bussola Impazzita', 'Gli Spaccalegna', 'Sentiero Sbagliato', 'Borraccia Vuota', 'Zaino Pesante', 'La Pattuglia del Fischietto', 'Fuoco di Bivacco', 'I Ritardatari dell’Alzabandiera'];
@@ -21,8 +21,14 @@ const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', casuale = n => Array.from(crypto
 
 // Novità: se su questo telefono l'ultima versione usata è più vecchia, un riquadro spiega cosa c'è di nuovo.
 // A ogni aggiornamento con novità da raccontare: aumenta VERSIONE e aggiungi una voce in cima a NOVITA.
-const VERSIONE = 6;
+const VERSIONE = 7;
 const NOVITA = [
+  { v: 7, titolo: 'Più veloce da usare, e nuovi giochi', voci: [
+    'In Segna: ricerca dei ragazzi e degli eventi, e gli eventi più usati in cima.',
+    'Tocca il nome di un ragazzo per vedere la sua scheda: tutto quello che ha combinato, giorno per giorno.',
+    'In Classifica c’è anche la classifica delle squadriglie, da raccontare ai ragazzi.',
+    'Nuovi giochi da accendere in Impostazioni: ragazzo del giorno, jolly, mercato di riparazione, la giornata in breve.',
+    'Copia di sicurezza: chi gestisce scarica tutti i dati dalla scheda Lobby e li ricarica dalla schermata iniziale.'] },
   { v: 6, titolo: 'Archivio dei campi', voci: ['I campi chiusi passano nell’archivio, in fondo alla schermata iniziale, e non stanno più tra le lobby in corso.', 'Per tornare alle tue lobby tocca “‹ Le tue lobby” in alto a sinistra, o il tasto in fondo alla scheda Lobby.', 'L’app riapre da sola l’ultima lobby solo durante il mercato o il campo.'] },
   { v: 5, titolo: 'Squadre segrete durante il mercato', voci: ['Chi gestisce può nascondere le squadre degli altri mentre si fanno, per ogni modalità (asta, turni, budget): si scoprono quando inizia il campo. Si sceglie in Impostazioni, sotto Squadre.'] },
   { v: 4, titolo: 'Nuovi giochi e un’app più chiara', voci: [
@@ -177,6 +183,8 @@ function novita() {
   }
 }
 const testoStato = s => ({ mercato: 'Il mercato è aperto: si fanno le squadre.', campo: 'Il campo è iniziato: si segnano i punti.', finito: 'Campo chiuso: guarda chi ha vinto.' }[s] || 'La lobby è tornata in preparazione.');
+// Il nome di un ragazzo, da toccare per aprire la sua scheda
+const nomeR = r => `<button class="nome" data-a="ragazzo" data-v="${esc(r)}">${esc(rag(r).nome)}</button>`;
 const acqR = id => S.acquisti.find(a => a.id === id)?.r;
 // Se uno scambio è accettato ma i ragazzi non si sono ancora spostati (rete caduta a metà), lo finisce chi ne fa parte
 const tentati = new Set();
@@ -210,6 +218,15 @@ function ora() {
   for (const k in tieni) { const e = document.getElementById(k); if (e) { e.dataset.mosso = 1; if (e.type === 'checkbox') e.checked = tieni[k]; else e.value = tieni[k]; } }
   if (f) { const e = document.getElementById(f[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(f[1], f[2]); } catch {} } }
   if (salto) scrollTo(0, 0);
+  filtra();
+}
+// Ricerca nella pagina: nasconde i bottoni che non contengono le lettere scritte, senza ridisegnare
+function filtra() {
+  for (const box of app.querySelectorAll('[data-filtro]')) {
+    const q = (document.getElementById(box.dataset.filtro)?.value || '').trim().toLowerCase(); let n = 0;
+    for (const b of box.children) { const si = !q || (b.dataset.n || '').split(/\s+/).some(w => w.startsWith(q)) || (b.dataset.n || '').includes(q); b.hidden = !si; n += si; }
+    const v = box.nextElementSibling; if (v?.classList.contains('vuoto')) v.hidden = n > 0;
+  }
 }
 
 // Archivio personale: i campi chiusi non stanno tra le lobby in corso
@@ -232,7 +249,8 @@ function inizio() {
   ${condivisa ? '' : '<p class="nota">La condivisione tra telefoni si attiva collegando Firebase. Per ora la lobby resta su questo telefono.</p>'}
   <label>Nome del campo<input id="cn" name="nome" required maxlength="40" placeholder="Campo estivo 2027"></label>
   <div class="due"><label>Il tuo nome<input id="ct" name="capo" required maxlength="24"></label><label>La tua squadra${conDado('<input id="cs" name="squadra" required maxlength="28">')}</label></div>
-  <div class="fila"><button class="pieno">Crea lobby</button></div></form>`, mie.length || condivisa ? '' : 'una')}</main>`;
+  <div class="fila"><button class="pieno">Crea lobby</button></div></form>
+  <h3>Hai una copia di sicurezza?</h3><p class="tenue">Ricaricala in una lobby nuova: tornano ragazzi, squadre, eventi e punti.</p><div class="fila"><button data-a="ricarica">Ricarica da una copia</button></div>`, mie.length || condivisa ? '' : 'una')}</main>`;
 }
 function entra() {
   const e = ui.entra, ap = e.capi.filter(c => c.aperto);
@@ -299,10 +317,16 @@ function lobby() {
   <li><span>Scambi</span><b>${L.imp(S, 'scambi') ? `sì${+L.imp(S, 'maxScambi') ? `, al massimo ${L.imp(S, 'maxScambi')} a testa` : ''}${L.imp(S, 'scambiFino') ? `, fino al ${esc(data(L.imp(S, 'scambiFino'), { day: 'numeric', month: 'long' }))}` : ''}: Squadre, Proponi uno scambio` : 'no'}</b></li>
   ${L.imp(S, 'sfide') ? '<li><span>Sfide testa a testa</span><b>ogni giorno, a coppie</b></li>' : ''}
   ${L.imp(S, 'pronostici') ? `<li><span>Pronostico del giorno</span><b>${+L.imp(S, 'ptPronostico')} punti se lo azzecchi, entro le ${esc(s.blocco)}</b></li>` : ''}
-  ${L.imp(S, 'proposte') ? '<li><span>Eventi al volo</span><b>si propongono da Segna</b></li>' : ''}</ul>
+  ${L.imp(S, 'proposte') ? '<li><span>Eventi al volo</span><b>si propongono da Segna</b></li>' : ''}
+  ${L.imp(S, 'riparazione') ? `<li><span>Mercato di riparazione</span><b>${l.riparazioneAperta ? 'aperto ora, in Squadre' : 'lo apre chi gestisce'}</b></li>` : ''}
+  ${L.imp(S, 'mvp') ? `<li><span>Ragazzo del giorno</span><b>${+L.imp(S, 'ptMvp')} punti, si vota in Segna</b></li>` : ''}
+  ${L.imp(S, 'jolly') ? '<li><span>Jolly</span><b>uno a testa, in Squadre</b></li>' : ''}
+  ${L.imp(S, 'giornata') ? '<li><span>La giornata in breve</span><b>in Classifica e nel Diario</b></li>' : ''}</ul>
   <div class="fila"><button data-a="guida">Come si gioca</button>${ad ? '<button data-a="vai" data-v="impostazioni">Modifica impostazioni</button>' : ''}${schede().some(x => x[0] === 'ragazzi') ? '' : '<button data-a="vai" data-v="ragazzi">Ragazzi</button>'}${schede().some(x => x[0] === 'regole') ? '' : '<button data-a="vai" data-v="regole">Eventi e punti</button>'}</div>
   ${ad ? `<h2>Avanti</h2><button class="blu largo" data-a="stato" data-v="${passo[0]}">${passo[1]}</button>${l.stato === 'mercato' ? '<h3>Hai sbagliato qualcosa?</h3><p class="tenue">Annullando il mercato si cancellano tutti gli acquisti e puoi di nuovo cambiare le regole delle squadre. Ragazzi, capi ed eventi restano.</p><div class="fila"><button data-a="stato" data-v="preparazione">Annulla il mercato</button></div>' : ''}` : l.stato === 'preparazione' ? '<p class="nota">Chi gestisce la lobby sta preparando ragazzi ed eventi. Il mercato si apre da solo su questo telefono.</p>' : ''}
+  ${ad && l.stato === 'campo' && L.imp(S, 'riparazione') ? `<h3>Mercato di riparazione</h3><p class="tenue">${l.riparazioneAperta ? 'È aperto: ogni capo può lasciare un ragazzo e prenderne uno libero, una volta sola.' : 'Quando lo apri, ogni capo può lasciare un ragazzo e prenderne uno libero, una volta sola.'}</p><div class="fila"><button data-a="riparazione" data-v="${l.riparazioneAperta ? 0 : 1}">${l.riparazioneAperta ? 'Chiudi il mercato di riparazione' : 'Apri il mercato di riparazione'}</button></div>` : ''}
   ${albo([...(l.albo || [])].reverse())}
+  ${ad ? '<h3>Copia di sicurezza</h3><p class="tenue">Scarica un file con tutti i dati della lobby. Se qualcosa va storto, dalla schermata iniziale lo ricarichi in una lobby nuova.</p><div class="fila"><button data-a="copiasicura">Scarica una copia</button></div>' : ''}
   ${avvisiBox()}
   ${ad ? '<h3>Prossimo campo</h3><p class="tenue">Una lobby nuova con le stesse impostazioni ed eventi, senza squadre.</p><div class="fila"><button data-a="copialobby">Nuova lobby con queste regole</button></div>' : ''}
   <div class="fila"><button data-a="esci">‹ Torna alle tue lobby</button></div>
@@ -353,6 +377,11 @@ function impostazioni() {
   <label class="riga"><input id="x5" name="pronostici" type="checkbox" ${L.imp(S, 'pronostici') ? 'checked' : ''}>Pronostico del giorno: ogni mattina si indovina chi combinerà cosa</label>
   <label>Punti per un pronostico azzeccato<input id="x6" name="ptPronostico" type="number" min="1" max="20" required value="${+L.imp(S, 'ptPronostico')}"></label>
   <label class="riga"><input id="x7" name="proposte" type="checkbox" ${L.imp(S, 'proposte') ? 'checked' : ''}>Eventi al volo: durante il campo i capi propongono eventi nuovi</label>
+  <label class="riga"><input id="x8" name="riparazione" type="checkbox" ${L.imp(S, 'riparazione') ? 'checked' : ''}>Mercato di riparazione: a campo iniziato, chi gestisce apre una finestra per lasciare un ragazzo e prenderne uno libero</label>
+  <label class="riga"><input id="x9" name="mvp" type="checkbox" ${L.imp(S, 'mvp') ? 'checked' : ''}>Ragazzo del giorno: la sera i capi votano chi si è distinto</label>
+  <label>Punti al ragazzo del giorno<input id="x10" name="ptMvp" type="number" min="1" max="20" required value="${+L.imp(S, 'ptMvp')}"></label>
+  <label class="riga"><input id="x11" name="jolly" type="checkbox" ${L.imp(S, 'jolly') ? 'checked' : ''}>Jolly: ogni capo, una volta sola, raddoppia un ragazzo per un giorno o annulla un malus</label>
+  <label class="riga"><input id="x12" name="giornata" type="checkbox" ${L.imp(S, 'giornata') ? 'checked' : ''}>La giornata in breve: ogni sera un riassunto da leggere al fuoco o mandare ai capi</label>
   <div class="fila"><button class="pieno">Salva impostazioni</button><button type="button" data-a="vai" data-v="lobby">Indietro</button></div></form>`;
 }
 
@@ -400,7 +429,13 @@ function squadre() {
   const cela = L.nascoste(S) && !(admin() && ui.vediTutte);
   const notaSq = L.nascoste(S) ? `<p class="nota">Durante il mercato vedi solo la tua squadra: le altre si scoprono quando inizia il campo.${admin() ? ` <button class="filo" data-a="vediTutte">${ui.vediTutte ? 'Nascondi di nuovo' : 'Mostra tutte (solo chi gestisce)'}</button>` : ''}</p>` : '';
   const coperta = c => `<section class="coperta"><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}</p><p>${L.rosaDi(S, c.id).length} ragazz${L.rosaDi(S, c.id).length === 1 ? "o" : "i"} su ${s.rosa}</p><small>Si vedrà quando inizia il campo.</small></section>`;
-  return `${gioco && s.formazione && campo ? formazione(me) : ''}${campo ? scambi(me) : ''}${box}${notaSq}<div class="griglia">${ord.map(c => cela && c.id !== me ? coperta(c) : `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${esc(rag(a.r).nome)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti', (a.storia || []).length && 'arrivato con uno scambio'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}${posso && c.id !== me && L.puoScambiare(S, me, oggi()) ? `<button class="filo" data-a="scambia" data-v="${a.id}">Scambia</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
+  const inGioco = campo && S.capi.some(c => c.id === me) && L.rosaDi(S, me).length;
+  const mioJ = (S.jolly || []).find(j => j.id === me);
+  const jollyBox = inGioco && L.imp(S, 'jolly') ? `<section class="riquadro"><h2>Il tuo jolly</h2>${mioJ ? `<p>${mioJ.tipo === 'raddoppio' ? `Hai usato il <b>raddoppio</b> su ${esc(rag(mioJ.r).nome)}, ${mioJ.giorno === oggi() ? 'oggi' : esc(data(mioJ.giorno, { weekday: 'long', day: 'numeric' }))}.` : `Hai usato lo <b>scudo</b> su ${esc(rag(S.eventi.find(e => e.id === mioJ.evento)?.r).nome)}: ${esc(reg(S.eventi.find(e => e.id === mioJ.evento)?.regola).testo)}.`}</p>`
+    : `<p class="tenue">Uno solo per tutto il campo. <b>Raddoppio</b>: i punti di un tuo ragazzo valgono doppio per oggi. <b>Scudo</b>: annulli un malus preso da un tuo ragazzo.</p><div class="fila"><button data-a="jolly" data-v="raddoppio">Usa il raddoppio</button><button data-a="jolly" data-v="scudo">Usa lo scudo</button></div>`}</section>` : '';
+  const ripFatta = (S.riparazioni || []).find(x => x.id === me);
+  const ripBox = inGioco && L.riparazioneAperta(S) ? `<section class="riquadro"><h2>Mercato di riparazione</h2>${ripFatta ? `<p>Hai lasciato ${esc(rag(ripFatta.lasciaR).nome)} e preso ${esc(rag(ripFatta.prendi).nome)}.</p>` : `<p class="tenue">È aperto: lascia uno dei tuoi ragazzi e prendine uno libero, una volta sola. I punti fatti finora restano a chi li ha fatti.</p><div class="fila"><button class="pieno" data-a="ripara">Cambia un ragazzo</button></div>`}</section>` : '';
+  return `${gioco && s.formazione && campo ? formazione(me) : ''}${campo ? scambi(me) : ''}${ripBox}${jollyBox}${box}${notaSq}<div class="griglia">${ord.map(c => cela && c.id !== me ? coperta(c) : `<section><div class="sq">${faz(c, 48)}<h2>${esc(c.squadra)}</h2></div><p class="tenue">${esc(c.nome)}${s.mercato !== 'turni' ? `, ${L.crediti(S, c.id)} crediti rimasti` : ''}</p><ul class="elenco">${L.rosaDi(S, c.id).map(a => `<li>${gui(rag(a.r))}<span class="c"><b>${nomeR(a.r)}</b><small>${esc([rag(a.r).sq, s.mercato !== 'turni' && a.prezzo + ' crediti', (a.storia || []).length && 'arrivato con uno scambio'].filter(Boolean).join(', '))}</small></span>${gioco ? segno(c.perR[a.r] || 0) : ''}${admin() && !gioco ? `<button class="filo" data-a="vendi" data-v="${a.id}">Togli</button>` : ''}${posso && c.id !== me && L.puoScambiare(S, me, oggi()) ? `<button class="filo" data-a="scambia" data-v="${a.id}">Scambia</button>` : ''}</li>`).join('') || '<li>Ancora nessun ragazzo</li>'}</ul></section>`).join('')}</div>`;
 }
 // Proposte di scambio che riguardano il capo
 function scambi(me) {
@@ -429,17 +464,22 @@ const speciale = () => { const m = L.molt(S, oggi()); return S.lobby.stato === '
 function prima() {
   const { validi } = L.valuta(S), u = validi.at(-1), cl = L.classifica(S), fin = S.lobby.stato === 'finito', pr = S.ragazzi.length ? L.puntiRagazzi(S) : [], nr = pr.slice(0, 5);
   const sq = u ? S.acquisti.filter(a => a.r === u.r).map(a => capo(L.proprietario(a, u.ora)).squadra) : [], v = cl.filter(c => c.pos === 1);
-  const gg = giocati(), g = gg.includes(ui.clg) ? ui.clg : '', vis = g ? L.classificaDel(S, g) : cl, sf = L.imp(S, 'sfide') && S.capi.length > 1, tipo = sf && ui.cltipo === 'sfide' ? 'sfide' : 'punti';
+  const gg = giocati(), g = gg.includes(ui.clg) ? ui.clg : '', vis = g ? L.classificaDel(S, g) : cl, sf = L.imp(S, 'sfide') && S.capi.length > 1, hasq = S.ragazzi.some(r => r.sq);
+  const schedeCl = [['punti', 'Capi'], sf && ['sfide', 'Sfide'], hasq && ['squadriglie', 'Squadriglie']].filter(Boolean), tipo = schedeCl.some(x => x[0] === ui.cltipo) ? ui.cltipo : 'punti';
+  const selGiorno = gg.length > 1 || (gg.length && fin) ? `<label>Mostra<select id="clg" data-c="clg"><option value="">Tutto il campo</option>${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Solo oggi' : 'Solo ' + data(x, { weekday: 'long', day: 'numeric' })}</option>`).join('')}</select></label>` : '';
+  const mvpBox = L.imp(S, 'mvp') ? (() => { const x = [...gg].reverse().find(d => (S.lobby.mvpChiusi || {})[d]); if (!x) return ''; const m = L.mvpDel(S, x);
+    return m.vincitori.length ? `<h2>Ragazzo del giorno</h2><ul class="elenco">${m.vincitori.map(r => `<li>${gui(rag(r))}<span class="c"><b>${nomeR(r)}</b><small>${x === oggi() ? 'oggi' : esc(data(x, { weekday: 'long', day: 'numeric' }))}, ${m.max} vot${m.max === 1 ? 'o' : 'i'}</small></span><span class="su">+${+L.imp(S, 'ptMvp')}</span></li>`).join('')}</ul>` : ''; })() : '';
+  const breve = L.imp(S, 'giornata') && gg.length ? `<div class="fila"><button data-a="giornata" data-v="${gg.at(-1)}">📜 La giornata in breve</button></div>` : '';
   const premiBox = fin ? (() => { const pm = L.premi(S); return pm.length ? `<h2>Premi del campo</h2><ul class="premi">${pm.map(x => `<li><span class="medaglia" aria-hidden="true">${{ sfortuna: '🌧️', attivo: '📣', costante: '🐢', pasticcione: '🩹', profeta: '🔮', sfide: '🥊' }[x.id] || '🏅'}</span><span class="c"><small>${esc(x.titolo)}</small><b>${esc(x.chi)}</b><small>${esc(x.perche)}</small></span></li>`).join('')}</ul>` : ''; })() : '';
-  const tabella = tipo === 'sfide' ? `<ol class="elenco class">${L.classificaSfide(S, oggi()).map(c => `<li class="${c.pos === 1 && c.pt ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${c.v} vinte, ${c.n} pari, ${c.p} perse</small></span><span class="num t">${c.pt}</span></li>`).join('')}</ol><p class="tenue">3 punti per ogni sfida vinta, 1 per il pareggio. Contano i giorni finiti${fin ? '' : ': quella di oggi è ancora in corso'}.</p>` : '';
+  const tabella = tipo === 'squadriglie' ? `<ol class="elenco class">${L.classificaSquadriglie(S, g).map(q => `<li class="${q.pos === 1 && q.tot ? 'capolista' : ''}"><span class="num pos">${q.pos}</span>${gui(S.ragazzi.find(r => r.sq === q.sq))}<span class="c"><b>${esc(q.sq)}</b><small>${q.n} ragazzi</small></span><span class="num t">${pti(q.tot)}</span></li>`).join('')}</ol><p class="tenue">I punti dei ragazzi di ogni squadriglia, senza squadre dei capi né formazioni: si può raccontare ai ragazzi.</p>` : tipo === 'sfide' ? `<ol class="elenco class">${L.classificaSfide(S, oggi()).map(c => `<li class="${c.pos === 1 && c.pt ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${c.v} vinte, ${c.n} pari, ${c.p} perse</small></span><span class="num t">${c.pt}</span></li>`).join('')}</ol><p class="tenue">3 punti per ogni sfida vinta, 1 per il pareggio. Contano i giorni finiti${fin ? '' : ': quella di oggi è ancora in corso'}.</p>` : '';
   const oggiSf = sf && S.lobby.stato === 'campo' && L.sfideDel(S, oggi()).length ? `<h2>Le sfide di oggi</h2><ul class="elenco sfide">${L.sfideDel(S, oggi()).map(x => x.b ? `<li><span class="c ${x.pa > x.pb ? 'avanti' : ''}">${faz(capo(x.a), 28)}<b>${esc(capo(x.a).squadra)}</b></span><span class="num">${pti(x.pa)} – ${pti(x.pb)}</span><span class="c dx ${x.pb > x.pa ? 'avanti' : ''}"><b>${esc(capo(x.b).squadra)}</b>${faz(capo(x.b), 28)}</span></li>` : `<li class="riposo"><span class="c">${faz(capo(x.a), 28)}<b>${esc(capo(x.a).squadra)}</b></span><small>oggi riposa</small></li>`).join('')}</ul>` : '';
-  const podio = fin && pr.length >= 3 && pr[0].tot > 0 ? `<h2>Podio dei ragazzi</h2><ol class="podio">${[1, 0, 2].map(i => `<li class="p${i + 1}">${gui(pr[i])}<b>${esc(pr[i].nome)}</b><small>${esc(pr[i].sq)}</small>${segno(pr[i].tot)}<span class="g">${i + 1}</span></li>`).join('')}</ol>` : '';
+  const podio = fin && pr.length >= 3 && pr[0].tot > 0 ? `<h2>Podio dei ragazzi</h2><ol class="podio">${[1, 0, 2].map(i => `<li class="p${i + 1}">${gui(pr[i])}<b>${nomeR(pr[i].id)}</b><small>${esc(pr[i].sq)}</small>${segno(pr[i].tot)}<span class="g">${i + 1}</span></li>`).join('')}</ol>` : '';
   return `<section class="prima ${notte() ? 'notte' : ''}"><div>${fin && v.length ? `<h1>${esc(v.map(c => c.squadra).join(' e '))} ${v.length > 1 ? 'vincono' : 'vince'} il Fantacampo</h1><p>${pti(v[0].tot)} punti in ${S.lobby.set.giorni} giorni di campo.</p>`
     : u ? `<h1>${esc(rag(u.r).nome)} ${esc(u.testo)}</h1><p>${segno(u.pt * L.molt(S, u.giorno))}<span>per ${sq.length ? esc(sq.join(', ')) : 'nessuno: è rimasto senza squadra'}</span></p>${u.nota ? `<p class="citazione">“${esc(u.nota)}”</p>` : ''}<small>${u.giorno === oggi() ? 'Oggi' : data(u.giorno, { weekday: 'long' })} alle ${oraDi(u.ora)}, segnato da ${esc(capo(u.da).nome)}</small>`
     : `<h1>Il campo è iniziato</h1><p>Nessuno ha ancora combinato niente.</p>`}</div>${scena([...cl].sort((a, b) => a.id < b.id ? -1 : 1).map(c => ({ tot: c.tot, col: coloriDi(c, S.capi) })), notte(), false, pc.matches)}</section>
-  ${speciale()}${due(`<h2>Classifica${tipo === 'sfide' ? ' delle sfide' : g ? ` di ${esc(data(g, { weekday: 'long', day: 'numeric' }))}` : ''}</h2>${sf ? `<div class="schede-mini" role="tablist"><button role="tab" data-a="cltipo" data-v="punti" aria-selected="${tipo === 'punti'}">Punti</button><button role="tab" data-a="cltipo" data-v="sfide" aria-selected="${tipo === 'sfide'}">Sfide</button></div>` : ''}${tabella}${tipo === 'sfide' ? '' : `${gg.length > 1 || (gg.length && fin) ? `<label>Mostra<select id="clg" data-c="clg"><option value="">Tutto il campo</option>${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Solo oggi' : 'Solo ' + data(x, { weekday: 'long', day: 'numeric' })}</option>`).join('')}</select></label>` : ''}
+  ${speciale()}${due(`<h2>Classifica${tipo === 'sfide' ? ' delle sfide' : g ? ` di ${esc(data(g, { weekday: 'long', day: 'numeric' }))}` : ''}</h2>${schedeCl.length > 1 ? `<div class="schede-mini" role="tablist">${schedeCl.map(([k, t]) => `<button role="tab" data-a="cltipo" data-v="${k}" aria-selected="${tipo === k}">${t}</button>`).join('')}</div>` : ''}${tabella}${tipo !== 'punti' ? (tipo === 'squadriglie' ? selGiorno : '') : `${gg.length > 1 || (gg.length && fin) ? `<label>Mostra<select id="clg" data-c="clg"><option value="">Tutto il campo</option>${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Solo oggi' : 'Solo ' + data(x, { weekday: 'long', day: 'numeric' })}</option>`).join('')}</select></label>` : ''}
   <ol class="elenco class">${vis.map(c => `<li class="${c.pos === 1 && (!g || c.tot) ? 'capolista' : ''} ${c.id === S.pid ? 'io' : ''}"><span class="num pos">${c.pos}</span>${faz(c, c.pos === 1 ? 54 : 40)}<span class="c"><b>${esc(c.squadra)}</b><small>${esc(c.nome)}${!g && c.oggi ? `, oggi ${c.oggi > 0 ? '+' : ''}${pti(c.oggi)}` : ''}</small></span><span class="num t">${pti(c.tot)}</span></li>`).join('')}</ol>
-  `}<div class="fila"><button data-a="copiaclass">Copia per WhatsApp</button><button data-a="resoconto">${icona('scarica')}Immagine della classifica</button></div>`, `${oggiSf}${premiBox}${podio}<h2>I ragazzi più in forma</h2><ol class="elenco">${nr.map(r => `<li>${gui(r)}<span class="c"><b>${esc(r.nome)}</b><small>${esc(r.sq)}</small></span>${segno(r.tot)}</li>`).join('')}</ol>`)}`;
+  `}<div class="fila"><button data-a="copiaclass">Copia per WhatsApp</button><button data-a="resoconto">${icona('scarica')}Immagine della classifica</button></div>${breve}`, `${oggiSf}${mvpBox}${premiBox}${podio}<h2>I ragazzi più in forma</h2><ol class="elenco">${nr.map(r => `<li>${gui(r)}<span class="c"><b>${nomeR(r.id)}</b><small>${esc(r.sq)}</small></span>${segno(r.tot)}</li>`).join('')}</ol>`)}`;
 }
 // --- pronostico del giorno
 const pronosticoAperto = () => L.imp(S, 'pronostici') && S.lobby.stato === 'campo' && S.capi.some(c => c.id === S.pid) && L.giorniCampo(S.lobby.set).includes(oggi()) && !L.bloccato(S.lobby.set, oggi());
@@ -455,6 +495,17 @@ function pronostico() {
   const tutti = S.pronostici.filter(x => x.giorno === g);
   return `<section class="riquadro"><h2>Pronostici di oggi</h2>${tutti.length ? `<ul class="elenco">${tutti.map(x => { const ok = L.pronosticoGiusto(validi, x); return `<li>${faz(capo(x.pid), 28)}<span class="c"><small>${esc(capo(x.pid).nome)}</small><span>${frase(x)}</span></span>${ok ? `<span class="su">+${pt}</span>` : '<small class="tenue">in attesa</small>'}</li>`; }).join('')}</ul>` : '<p class="tenue">Oggi nessuno ha fatto il pronostico.</p>'}${mio ? '' : '<p class="tenue">Il tuo pronostico si fa entro le ' + esc(S.lobby.set.blocco) + ': domani non dimenticarlo.</p>'}</section>`;
 }
+// --- ragazzo del giorno
+function votoDelGiorno() {
+  if (!L.imp(S, 'mvp') || !['campo', 'finito'].includes(S.lobby.stato)) return '';
+  const g = oggi(), gg = L.giorniCampo(S.lobby.set), chiusi = S.lobby.mvpChiusi || {}, gioco = S.capi.some(c => c.id === S.pid);
+  const aperti = gg.filter(x => x <= g && !chiusi[x] && (S.voti || []).some(v => v.giorno === x));
+  const mio = (S.voti || []).find(v => v.id === `${S.pid}_${g}`), puo = gioco && gg.includes(g) && !chiusi[g] && S.lobby.stato === 'campo';
+  const voto = puo ? `<form data-f="voto"><p class="tenue">Chi si è distinto oggi? Il voto resta segreto finché chi gestisce non chiude la giornata. Chi lo ha in squadra prende ${+L.imp(S, 'ptMvp')} punti.</p>
+    <div class="due"><label>Il tuo voto<select name="r" required><option value="">scegli un ragazzo</option>${perNome().map(r => `<option value="${r.id}" ${mio?.r === r.id ? 'selected' : ''}>${esc(r.nome)}</option>`).join('')}</select></label><div class="fila"><button class="pieno">${mio ? 'Cambia voto' : 'Vota'}</button></div></div></form>` : '';
+  const chiudi = admin() && aperti.length ? `<div class="fila">${aperti.map(x => `<button data-a="chiudigiorno" data-v="${x}">Chiudi la giornata ${x === g ? 'di oggi' : 'di ' + esc(data(x, { weekday: 'long', day: 'numeric' }))} (${(S.voti || []).filter(v => v.giorno === x).length} voti)</button>`).join('')}</div>` : '';
+  return voto || chiudi ? `<section class="riquadro"><h2>Ragazzo del giorno</h2>${voto}${chiudi}</section>` : '';
+}
 // --- eventi al volo
 function propostePerGestore(prop) {
   return `<ul class="elenco">${prop.map(x => `<li><span class="c"><b>${esc(x.testo)} ${segno(x.pt)}</b><small>${esc(FREQ[x.freq] || FREQ.ogni)}, proposto da ${esc(capo(x.da).nome)}</small></span><button class="pieno" data-a="approva" data-v="${x.id}">Approva</button><button data-a="scarta" data-v="${x.id}">No</button></li>`).join('')}</ul>`;
@@ -467,13 +518,18 @@ function segna() {
   const mio = [...S.eventi].filter(e => e.da === S.pid && e.creato && !e.annullato && Date.now() - e.creato < 18e5).sort((a, b) => b.creato - a.creato)[0];
   const insieme = mio ? S.eventi.filter(e => e.da === S.pid && e.creato === mio.creato && !e.annullato) : [];
   const prop = admin() ? S.proposte.filter(x => x.stato === 'proposto') : [], mie = S.proposte.filter(x => x.da === S.pid && x.stato === 'proposto');
+  const bottone = r => `<button data-a="evento" data-v="${r.id}" data-n="${esc(r.testo.toLowerCase())}" ${ui.sel.length ? '' : 'disabled'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`;
+  const fr = S.eventi.length >= 5 ? L.frequenti(S).slice(0, 5) : [];
   const volo = L.imp(S, 'proposte') ? `<h3>Manca un evento?</h3><p class="tenue">${admin() ? 'Aggiungilo: si può segnare subito.' : 'Proponilo: quando chi gestisce lo approva, si può segnare.'}${mie.length ? ` In attesa: ${esc(mie.map(x => x.testo).join(', '))}.` : ''}</p><div class="fila"><button data-a="proponievento">${admin() ? 'Aggiungi un evento' : 'Proponi un evento'}</button></div>` : '';
-  return `${pronostico()}${prop.length ? `<section class="riquadro"><h2>Eventi proposti</h2>${propostePerGestore(prop)}</section>` : ''}${speciale()}${mio ? `<p class="nota ultimo"><span>Ultimo che hai segnato: <b>${esc(insieme.map(e => rag(e.r).nome).join(', '))}</b> ${esc(reg(mio.regola).testo)}, alle ${oraDi(mio.creato)}</span><button class="filo" data-a="annullaultimo" data-v="${mio.creato}">Annulla</button></p>` : ''}` + due(`<h2>Chi è stato?</h2>${fuori ? '<p class="nota">Il campo non è ancora cominciato secondo le date: quello che segni conta da oggi.</p>' : ''}
+  return `${pronostico()}${votoDelGiorno()}${prop.length ? `<section class="riquadro"><h2>Eventi proposti</h2>${propostePerGestore(prop)}</section>` : ''}${speciale()}${mio ? `<p class="nota ultimo"><span>Ultimo che hai segnato: <b>${esc(insieme.map(e => rag(e.r).nome).join(', '))}</b> ${esc(reg(mio.regola).testo)}, alle ${oraDi(mio.creato)}</span><button class="filo" data-a="annullaultimo" data-v="${mio.creato}">Annulla</button></p>` : ''}` + due(`<h2>Chi è stato?</h2>${fuori ? '<p class="nota">Il campo non è ancora cominciato secondo le date: quello che segni conta da oggi.</p>' : ''}
   ${sqs.length ? `<h3>Tutta la squadriglia</h3><div class="scelte">${sqs.map(q => { const tutti = S.ragazzi.filter(r => r.sq === q); return `<button data-a="selsq" data-v="${esc(q)}" aria-pressed="${tutti.every(r => ui.sel.includes(r.id))}">${gui(tutti[0])}${esc(q)}</button>`; }).join('')}</div><h3>Oppure uno per uno</h3>` : ''}
-  <div class="scelte">${perNome().map(r => `<button data-a="sel" data-v="${r.id}" aria-pressed="${ui.sel.includes(r.id)}">${esc(r.nome)}</button>`).join('')}</div>
+  ${S.ragazzi.length > 8 ? '<input id="cercaR" class="cerca" type="search" placeholder="Cerca un ragazzo" autocomplete="off" aria-label="Cerca un ragazzo">' : ''}
+  <div class="scelte" data-filtro="cercaR">${perNome().map(r => `<button data-a="sel" data-v="${r.id}" data-n="${esc(r.nome.toLowerCase())}" aria-pressed="${ui.sel.includes(r.id)}">${esc(r.nome)}</button>`).join('')}</div><p class="tenue vuoto" hidden>Nessun ragazzo con questo nome.</p>
   ${gg.length > 1 ? `<label>Giorno<select id="gg" data-c="giorno">${[...gg].reverse().map(x => `<option value="${x}" ${x === g ? 'selected' : ''}>${x === oggi() ? 'Oggi' : data(x)}</option>`).join('')}</select></label>` : ''}`, `<h2>Cosa ha combinato?</h2><div class="fissa">${ui.sel.length ? esc(ui.sel.map(r => rag(r).nome).join(', ')) + '…' : 'Scegli prima uno o più ragazzi'}</div>
   <label>Nota, se vuoi<input id="nota" maxlength="80" autocomplete="off" placeholder="durante il gioco notturno"></label>
-  <div class="regole">${regoleOrd().map(r => `<button data-a="evento" data-v="${r.id}" ${ui.sel.length ? '' : 'disabled'}><span>${esc(r.testo)}${r.freq !== 'ogni' ? `<small>${FREQ[r.freq]}</small>` : ''}</span>${segno(+r.pt)}</button>`).join('')}</div>${volo}`, 'fermo');
+  ${fr.length ? `<h3>I più usati</h3><div class="regole">${fr.map(bottone).join('')}</div><h3>Tutti gli eventi</h3>` : ''}
+  ${S.regole.length > 8 ? '<input id="cercaE" class="cerca" type="search" placeholder="Cerca un evento" autocomplete="off" aria-label="Cerca un evento">' : ''}
+  <div class="regole" data-filtro="cercaE">${regoleOrd().map(bottone).join('')}</div><p class="tenue vuoto" hidden>Nessun evento con queste parole.</p>${volo}`, 'fermo');
 }
 function diario() {
   const { superati } = L.valuta(S), dop = L.doppioni(S), gg = {};
@@ -485,9 +541,9 @@ function diario() {
     if (x) return `<li class="scambio"><span class="c"><span><strong>Scambio:</strong> ${esc(rag(acqR(x.dai)).nome)} va a ${esc(capo(x.a).squadra)}, ${esc(rag(acqR(x.ricevi)).nome)} va a ${esc(capo(x.da).squadra)}</span><small>${oraDi(x.fine)}</small></span></li>`;
     const r = reg(e.regola), no = e.annullato || superati.has(e.id), m = L.molt(S, e.giorno);
     const n = e.annullato ? ', annullato' : superati.has(e.id) ? ', non vale: qualcuno è arrivato prima' : dop.has(e.id) ? ', <b class="giu">forse già segnato da un altro capo</b>' : '';
-    return `<li><span class="c"><span class="${no ? 'x' : ''}"><strong>${esc(rag(e.r).nome)}</strong> ${esc(r.testo)}</span>${e.nota ? `<small class="citazione">“${esc(e.nota)}”</small>` : ''}<small>${oraDi(e.ora)}, ${esc(capo(e.da).nome)}${n}</small></span>${no ? '' : segno(+r.pt * m)}${admin() || e.da === S.pid ? `<button class="filo" data-a="annulla" data-v="${e.id}">${e.annullato ? 'Ripristina' : 'Annulla'}</button>` : ''}</li>`;
+    return `<li><span class="c"><span class="${no ? 'x' : ''}"><strong>${nomeR(e.r)}</strong> ${esc(r.testo)}</span>${e.nota ? `<small class="citazione">“${esc(e.nota)}”</small>` : ''}<small>${oraDi(e.ora)}, ${esc(capo(e.da).nome)}${n}</small></span>${no ? '' : segno(+r.pt * m)}${admin() || e.da === S.pid ? `<button class="filo" data-a="annulla" data-v="${e.id}">${e.annullato ? 'Ripristina' : 'Annulla'}</button>` : ''}</li>`;
   };
-  return k.length ? `<div class="stretta">${stat}${k.map(g => `<h2>${g === oggi() ? 'Oggi' : data(g).replace(/^./, x => x.toUpperCase())}${L.molt(S, g) !== 1 ? ` <small class="tenue">${MOLT[L.molt(S, g)]}</small>` : ''}</h2><ul class="elenco">${gg[g].map(riga).join('')}</ul>`).join('')}</div>` : '<h2>Diario vuoto</h2><p>Gli eventi segnati compaiono qui, giorno per giorno, con il nome di chi li ha segnati.</p>';
+  return k.length ? `<div class="stretta">${stat}${k.map(g => `<h2>${g === oggi() ? 'Oggi' : data(g).replace(/^./, x => x.toUpperCase())}${L.molt(S, g) !== 1 ? ` <small class="tenue">${MOLT[L.molt(S, g)]}</small>` : ''}</h2>${L.imp(S, 'giornata') && L.giorniCampo(S.lobby.set).includes(g) ? `<div class="fila"><button class="filo" data-a="giornata" data-v="${g}">📜 In breve</button></div>` : ''}<ul class="elenco">${gg[g].map(riga).join('')}</ul>`).join('')}</div>` : '<h2>Diario vuoto</h2><p>Gli eventi segnati compaiono qui, giorno per giorno, con il nome di chi li ha segnati.</p>';
 }
 
 /* --- statistiche --- */
@@ -679,6 +735,56 @@ const AZ = {
   },
   resoconto: () => resoconto(),
   cltipo(v) { ui.cltipo = v; disegna(); },
+  async ragazzo(v) {
+    const r = rag(v), st = L.storiaRagazzo(S, v), cela = L.nascoste(S) && !admin();
+    const sq = st.squadre.filter(p => !cela || p === S.pid).map(p => capo(p).squadra);
+    await dialogo(`<h3>${esc(r.nome)}</h3><p class="tenue">${esc([r.sq && 'squadriglia ' + r.sq, sq.length ? 'nella squadra di ' + sq.join(', ') : cela ? '' : 'in nessuna squadra'].filter(Boolean).join(', '))}</p>
+      <p class="totale">${segno(st.tot)} <span>punti in tutto</span></p>
+      ${st.giorni.length ? st.giorni.map(d => `<h4>${d.g === oggi() ? 'Oggi' : esc(data(d.g, { weekday: 'long', day: 'numeric' }))} <small class="tenue">${d.tot > 0 ? '+' : ''}${pti(d.tot)}</small></h4><ul class="elenco">${d.eventi.map(e => `<li><span class="c ${e.vale ? '' : 'x'}"><span>${esc(e.testo)}</span>${e.nota ? `<small class="citazione">“${esc(e.nota)}”</small>` : ''}<small>${oraDi(e.ora)}${e.superato ? ', non vale: qualcuno è arrivato prima' : ''}</small></span>${e.vale ? segno(e.pt) : ''}</li>`).join('')}</ul>`).join('') : '<p>Non ha ancora combinato niente.</p>'}`, 'Chiudi', true);
+  },
+  async giornata(v) {
+    const x = L.giornata(S, v), t = testoGiornata(x);
+    const r = await dialogo(`<h3>📜 ${v === oggi() ? 'La giornata di oggi' : esc(data(v, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3><div class="breve">${t.html}</div>`, 'Copia per WhatsApp');
+    if (r) { try { await navigator.clipboard.writeText(t.testo); avviso('Copiato: incollalo nel gruppo.'); } catch { errore('Non sono riuscito a copiare.'); } }
+  },
+  chiudigiorno(v) { scrivi('', { mvpChiusi: { [v]: true } }, true); const m = L.mvpDel(S, v); avviso(m.vincitori.length ? `Ragazzo del giorno: ${m.vincitori.map(r => rag(r).nome).join(' e ')}.` : 'Giornata chiusa.'); if (m.vincitori.length) avvisa(null, `Ragazzo del giorno: ${m.vincitori.map(r => rag(r).nome).join(' e ')}.`, 'mvp' + v); },
+  riparazione(v) { scrivi('', { riparazioneAperta: v === '1' }, true); if (v === '1') avvisa(null, 'Il mercato di riparazione è aperto: in Squadre puoi cambiare un ragazzo.', 'riparazione'); },
+  async ripara() {
+    const me = chi(), mie = L.rosaDi(S, me), lib = L.riparabili(S, me).sort((a, b) => a.nome.localeCompare(b.nome));
+    if (!lib.length) return errore('Non ci sono ragazzi liberi da prendere.');
+    const d = await dialogo(`<h3>Mercato di riparazione</h3><p class="tenue">Una volta sola: scegli con attenzione.</p><label>Lasci<select name="lascia">${mie.map(a => `<option value="${a.id}">${esc(rag(a.r).nome)}</option>`).join('')}</select></label><label>Prendi<select name="prendi">${lib.map(r => `<option value="${r.id}">${esc(r.nome)}${r.sq ? ' (' + esc(r.sq) + ')' : ''}</option>`).join('')}</select></label>`, 'Cambia');
+    if (!d || !S || !L.riparazioneAperta(S)) return;
+    const ora = Date.now(), x = S.acquisti.find(a => a.id === d.lascia), id2 = S.lobby.set.mercato === 'budget' ? `${me}_${d.prendi}` : d.prendi, y = S.acquisti.find(a => a.id === id2);
+    scrivi('riparazioni/' + me, { pid: me, lascia: d.lascia, lasciaR: x.r, prendi: d.prendi, ora });
+    scrivi('acquisti/' + d.lascia, { pid: '', storia: [...(x.storia || []), { pid: me, fino: ora }] }, true);
+    if (y) scrivi('acquisti/' + id2, { pid: me, storia: [...(y.storia || []), { pid: '', fino: ora }] }, true);
+    else scrivi('acquisti/' + id2, { r: d.prendi, pid: me, prezzo: 0, ora, dal: ora });
+    avviso(`Fatto: ${rag(x.r).nome} è libero, ${rag(d.prendi).nome} è nella tua squadra.`);
+  },
+  async jolly(v) {
+    const me = chi(), mie = L.rosaDi(S, me);
+    if (v === 'raddoppio') {
+      const d = await dialogo(`<h3>Raddoppio</h3><p class="tenue">Oggi i punti di questo ragazzo valgono doppio per la tua squadra. Una volta sola in tutto il campo.</p><label>Ragazzo<select name="r">${mie.map(a => `<option value="${a.r}">${esc(rag(a.r).nome)}</option>`).join('')}</select></label>`, 'Usa il jolly');
+      if (d && S) { scrivi('jolly/' + me, { tipo: 'raddoppio', r: d.r, giorno: oggi(), ora: Date.now() }); avviso(`Raddoppio su ${rag(d.r).nome} per oggi.`); }
+      return;
+    }
+    const { validi } = L.valuta(S), mieR = new Set(mie.map(a => a.r));
+    const malus = validi.filter(e => mieR.has(e.r) && e.pt < 0).sort((a, b) => b.ora - a.ora);
+    if (!malus.length) return errore('Nessun malus da annullare per ora: tieni lo scudo per dopo.');
+    const d = await dialogo(`<h3>Scudo</h3><p class="tenue">Annulla un malus per la tua squadra. Una volta sola in tutto il campo.</p><label>Malus<select name="e">${malus.map(e => `<option value="${e.id}">${esc(rag(e.r).nome)} ${esc(reg(e.regola).testo)} (${pti(e.pt * L.molt(S, e.giorno))}), ${esc(data(e.giorno, { weekday: 'short', day: 'numeric' }))}</option>`).join('')}</select></label>`, 'Usa il jolly');
+    if (d && S) { scrivi('jolly/' + me, { tipo: 'scudo', evento: d.e, ora: Date.now() }); avviso('Scudo usato: quel malus non conta più.'); }
+  },
+  copiasicura() {
+    const dati = { fantacampo: 1, salvata: new Date().toISOString(), codice: S.codice, lobby: S.lobby, ...Object.fromEntries(COLL.map(c => [c, S[c].map(({ id, ...x }) => ({ id, ...x }))])) };
+    const nome = `Fantacampo ${S.lobby.nome} ${oggi()}.json`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(dati, null, 1)], { type: 'application/json' })), download: nome }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    avviso('Copia scaricata: tienila al sicuro.');
+  },
+  ricarica() {
+    const f = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json' });
+    f.onchange = async () => { try { const d = JSON.parse(await f.files[0].text()); if (!d.fantacampo || !d.lobby) throw Error('file'); await ricaricaCopia(d); } catch (e) { if (e.message === 'file') errore('Questo file non è una copia del Fantacampo.'); else guasto(e); } };
+    f.click();
+  },
   vediTutte() { ui.vediTutte = !ui.vediTutte; disegna(); },
   novitaok() { novitaChiuse = true; try { localStorage.setItem(VER, VERSIONE); } catch {} disegna(); },
   async novitatutte() { await dialogo(`<h3>Novità</h3>${daRaccontare().map(n => `<h4>${esc(n.titolo)}</h4><ul class="punti">${n.voci.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}`, 'Ho capito', true); AZ.novitaok(); },
@@ -738,10 +844,44 @@ function guida() {
     L.imp(S, 'scambi') && ['Scambi', 'Durante il campo, in Squadre, premi “Proponi uno scambio”: scegli un capo, il ragazzo che vuoi e quello che dai. Se accetta, i punti fatti finora restano a chi li ha fatti.'],
     L.imp(S, 'sfide') && ['Sfide', 'Ogni giorno i capi si sfidano a coppie: vince chi fa più punti quel giorno. In Classifica, la scheda Sfide mostra chi ne ha vinte di più.'],
     L.imp(S, 'pronostici') && ['Pronostico', `Ogni mattina, entro le ${s.blocco}, in Segna indovina chi combinerà cosa: se succede prendi ${L.imp(S, 'ptPronostico')} punti.`],
+    L.imp(S, 'riparazione') && ['Mercato di riparazione', 'Quando chi gestisce lo apre, in Squadre puoi lasciare un tuo ragazzo e prenderne uno libero, una volta sola.'],
+    L.imp(S, 'mvp') && ['Ragazzo del giorno', `La sera, in Segna, vota chi si è distinto. Quando chi gestisce chiude la giornata, chi lo ha in squadra prende ${L.imp(S, 'ptMvp')} punti.`],
+    L.imp(S, 'jolly') && ['Jolly', 'In Squadre, una volta sola in tutto il campo: raddoppio (un tuo ragazzo vale doppio per oggi) oppure scudo (annulli un malus).'],
     L.imp(S, 'proposte') && ['Eventi al volo', 'Se succede qualcosa che non è tra gli eventi, proponilo in fondo a Segna: chi gestisce lo approva e si può segnare.'],
     ['Alla fine', 'Chi gestisce chiude il campo: compaiono vincitore, podio dei ragazzi e premi, e il campo entra nell’albo d’oro.'],
   ].filter(Boolean);
   return `<h3>Come si gioca</h3>${p.map(([t, d]) => `<h4>${t}</h4><p>${d}</p>`).join('')}`;
+}
+// La giornata in breve, come pagina e come testo per WhatsApp
+function testoGiornata(x) {
+  const sq = id => capo(id).squadra, h = [], t = [`📜 ${S.lobby.nome}: ${x.g === oggi() ? 'la giornata di oggi' : data(x.g, { weekday: 'long', day: 'numeric', month: 'long' })}`];
+  if (!x.n) { h.push('<p>Oggi nessuno ha combinato niente. Strano.</p>'); t.push('Nessun evento segnato.'); }
+  if (x.eventi.length) { h.push(`<h4>Da ricordare</h4><ul class="punti">${x.eventi.map(e => `<li><b>${esc(rag(e.r).nome)}</b> ${esc(reg(e.regola).testo)} (${e.p > 0 ? '+' : ''}${pti(e.p)})${e.nota ? `: “${esc(e.nota)}”` : ''}</li>`).join('')}</ul>`); t.push('', 'Da ricordare:', ...x.eventi.map(e => `• ${rag(e.r).nome} ${reg(e.regola).testo} (${e.p > 0 ? '+' : ''}${pti(e.p)})${e.nota ? ': “' + e.nota + '”' : ''}`)); }
+  const mov = [x.migliore && `La squadra migliore della giornata è ${sq(x.migliore.id)}, con ${pti(x.migliore.oggi)} punti.`, x.su && `${sq(x.su.id)} sale dal ${x.su.da}° al ${x.su.a}° posto.`, x.giu && `${sq(x.giu.id)} scende dal ${x.giu.da}° al ${x.giu.a}° posto.`].filter(Boolean);
+  if (mov.length) { h.push(`<h4>In classifica</h4><ul class="punti">${mov.map(m => `<li>${esc(m)}</li>`).join('')}</ul>`); t.push('', ...mov); }
+  const sf = x.sfide.filter(y => y.b);
+  if (sf.length) { const r = sf.map(y => `${sq(y.a)} ${pti(y.pa)} – ${pti(y.pb)} ${sq(y.b)}`); h.push(`<h4>Sfide</h4><ul class="punti">${r.map(m => `<li>${esc(m)}</li>`).join('')}</ul>`); t.push('', 'Sfide:', ...r.map(m => '• ' + m)); }
+  if (x.mvp?.chiuso && x.mvp.vincitori.length) { const m = `Ragazzo del giorno: ${x.mvp.vincitori.map(r => rag(r).nome).join(' e ')}`; h.push(`<h4>${esc(m)}</h4>`); t.push('', '🏅 ' + m); }
+  return { html: h.join(''), testo: t.join('\n') };
+}
+// Ricarica una copia di sicurezza in una lobby nuova. Chi ricarica sceglie quale capo è; gli altri rientrano con "Sono io".
+async function ricaricaCopia(d) {
+  const capi = d.capi || [];
+  if (!capi.length) return errore('Nella copia non ci sono capi.');
+  const s = await dialogo(`<h3>Ricarica la copia</h3><p>Lobby <b>${esc(d.lobby.nome)}</b>, salvata il ${esc(new Date(d.salvata).toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' }))}.</p><p class="tenue">Diventa una lobby nuova, con un codice nuovo. Gli altri capi entrano con il codice e premono “Sono io”.</p><label>Chi sei tu?<select name="pid">${capi.map(c => `<option value="${esc(c.id)}" ${c.id === d.lobby.host ? 'selected' : ''}>${esc(c.nome)} (${esc(c.squadra)})</option>`).join('')}</select></label>${condivisa ? `<label class="riga"><input type="checkbox" name="loc">Solo su questo telefono</label>` : ''}`, 'Ricarica');
+  if (!s) return;
+  chiudi(); A = condivisa && !s.loc ? await remoto() : locale(); const c = casuale(6), u = A.uid, io = s.pid, L0 = d.lobby;
+  avviso('Ricarico la copia…');
+  await A.scrivi('lobby/' + c, { nome: L0.nome, admins: { [u]: true }, host: u, stato: 'preparazione', aperta: true, ordine: [], set: L0.set });
+  await A.scrivi(`lobby/${c}/accessi/${u}`, { pid: u });
+  for (const k of capi) { const { id: pid, uid, ...x } = k; await A.scrivi(`lobby/${c}/capi/${pid}`, { ...x, aperto: true }); }
+  await A.scrivi('lobby/' + c, { admins: { ...(L0.admins || {}), [io]: true, [u]: false }, host: io }, true);
+  await A.scrivi(`lobby/${c}/accessi/${u}`, { pid: io });
+  await A.scrivi(`lobby/${c}/capi/${io}`, { aperto: false, uid: u }, true);
+  for (const col of COLL.filter(x => x !== 'capi')) for (const { id: k, ...x } of d[col] || []) await A.scrivi(`lobby/${c}/${col}/${k}`, x);
+  const { admins, host, ...resto } = L0; void admins; void host;
+  await A.scrivi('lobby/' + c, { ...resto, aperta: true }, true);
+  await apri(c, A.tipo); avviso(`Copia ricaricata. Codice della lobby: ${c}.`);
 }
 // Crea una lobby: da zero oppure copiando impostazioni, eventi e ragazzi di un'altra
 async function nuovaLobby({ extra = {}, nome, capo: n, squadra, dove, set = L.IMPOSTAZIONI, regole = L.EVENTI_BASE.map(([testo, pt, freq], i) => ({ testo, pt, freq, n: i })), ragazzi = [], col = tinta(0) }) {
@@ -756,6 +896,10 @@ async function nuovaLobby({ extra = {}, nome, capo: n, squadra, dove, set = L.IM
 // Prima di ridisegnare, ricorda quello che è stato scelto nei menu delle giornate speciali
 const tieniSpec = () => { for (const r of ui.spec || []) { const g = document.getElementById('sg_' + r.k), m = document.getElementById('sm_' + r.k); if (g) r.g = g.value; if (m) r.m = +m.value; } };
 const FORM = {
+  voto(d) {
+    const g = oggi(); if ((S.lobby.mvpChiusi || {})[g]) return errore('La giornata è già chiusa.');
+    scrivi(`voti/${S.pid}_${g}`, { pid: S.pid, giorno: g, r: d.r, ora: Date.now() }); avviso(`Hai votato ${rag(d.r).nome}. Resta segreto fino alla chiusura della giornata.`);
+  },
   pronostico(d) {
     if (!pronosticoAperto()) return errore('Il pronostico di oggi è chiuso.');
     const g = oggi(); scrivi(`pronostici/${S.pid}_${g}`, { pid: S.pid, giorno: g, r: d.r, regola: d.regola, ora: Date.now() }); avviso(`Pronostico salvato: ${rag(d.r).nome} ${reg(d.regola).testo}.`);
@@ -782,7 +926,8 @@ const FORM = {
     for (const n of ['inizio', 'mercato', 'blocco', 'segna']) if (usa(n)) s[n] = d[n];
     for (const n of ['giorni', 'rosa', 'crediti', 'titolari']) if (usa(n)) s[n] = +d[n];
     for (const n of ['formazione', 'capitano']) if (usa(n)) s[n] = !!d[n];
-    for (const n of ['scambi', 'sfide', 'pronostici', 'proposte']) s[n] = !!d[n];
+    for (const n of ['scambi', 'sfide', 'pronostici', 'proposte', 'riparazione', 'mvp', 'jolly', 'giornata']) s[n] = !!d[n];
+    s.ptMvp = Math.max(1, +d.ptMvp || 3);
     s.nascoste = { asta: !!d.n_asta, turni: !!d.n_turni, budget: !!d.n_budget };
     s.maxScambi = +d.maxScambi || 0; s.scambiFino = d.scambiFino || ''; s.ptPronostico = Math.max(1, +d.ptPronostico || 3);
     // Si scrivono tutti i giorni, anche quelli normali: il salvataggio unisce le mappe e non toglierebbe un giorno
@@ -830,7 +975,7 @@ async function resoconto() {
 const guasto = e => { console.error(e); errore(/network|offline|unavailable/.test(e.code || e.message) ? 'Serve la rete per questo passaggio: riprova quando prende.' : /permission/.test(e.code) ? 'Accesso negato. Controlla codice e ingressi aperti.' : /operation-not-allowed|configuration-not-found/.test(e.code) ? 'Attiva l’accesso anonimo in Firebase Authentication.' : e.message); };
 app.addEventListener('click', async e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; try { await AZ[b.dataset.a](b.dataset.v, b); } catch (x) { guasto(x); } });
 app.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, b = f.querySelector('button:not([type=button])'); b.disabled = true; try { await FORM[f.dataset.f](Object.fromEntries(new FormData(f)), f); } catch (x) { guasto(x); } b.disabled = false; });
-app.addEventListener('input', e => e.target.dataset.mosso = 1);
+app.addEventListener('input', e => { e.target.dataset.mosso = 1; if (e.target.classList.contains('cerca')) filtra(); });
 // Se manca un campo obbligatorio lo diciamo noi: nell'app installata su iPhone il browser a volte non mostra niente
 let ultimoVuoto = 0;
 document.addEventListener('invalid', e => { const i = e.target; if (Date.now() - ultimoVuoto < 500) return; ultimoVuoto = Date.now(); const l = i.closest('label'), n = l ? (l.childNodes[0]?.textContent || '').trim() : ''; errore(n ? `Scrivi prima: ${n}.` : 'Manca qualcosa da scrivere.'); i.focus(); }, true);

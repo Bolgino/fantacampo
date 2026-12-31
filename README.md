@@ -57,6 +57,15 @@ Si accendono in Impostazioni → "Giochi in più", anche a campo iniziato:
 - **Pronostico del giorno**: in Segna, entro l'ora del blocco, si indovina chi combinerà cosa. Se succede, punti in più.
 - **Eventi al volo**: da Segna un capo propone un evento nuovo; chi gestisce lo approva in Segna o in Lobby.
 
+- **Mercato di riparazione**: a campo iniziato chi gestisce lo apre in Lobby; in Squadre ogni capo lascia un ragazzo e ne prende uno libero, una volta sola. I punti fatti prima restano a chi li ha fatti.
+- **Ragazzo del giorno**: in Segna ogni capo vota; quando chi gestisce chiude la giornata, chi ha il più votato prende punti. Il voto non si mostra fino alla chiusura (lo nasconde l'app).
+- **Jolly**: in Squadre, una volta sola: raddoppio (un ragazzo vale doppio per un giorno) o scudo (annulla un malus).
+- **La giornata in breve**: in Classifica e nel Diario, un riassunto da leggere o copiare per WhatsApp.
+
+Sempre attivi: ricerca di ragazzi ed eventi in Segna, eventi più usati in cima, scheda del ragazzo (si tocca il nome), classifica delle squadriglie in Classifica.
+
+**Copia di sicurezza**: chi gestisce scarica un file con tutti i dati dalla scheda Lobby; dalla schermata iniziale "Ricarica da una copia" la rimette in una lobby nuova (gli altri capi rientrano con "Sono io").
+
 A fine campo compaiono i **premi** e il campo entra nell'**albo d'oro**: nella schermata iniziale di ogni telefono che l'ha visto, e nelle lobby create con "Nuova lobby con queste regole".
 
 ## Novità
