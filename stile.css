@@ -202,3 +202,9 @@ nav button{position:relative}
 .tre{display:flex;flex-wrap:wrap;gap:4px 20px}
 .riga-titolo{margin:10px 0 0;font-weight:650}
 .coperta{opacity:.85}.coperta .sq svg{filter:grayscale(.4)}
+.testata .titolo{display:flex;flex-direction:column;line-height:1.05}
+.testata .indietro{font-size:13px;font-weight:650;opacity:.85;margin-top:3px}
+.archivio{margin-top:18px}.archivio summary{list-style:none;cursor:pointer;display:flex;align-items:center;min-height:48px}
+.archivio summary::-webkit-details-marker{display:none}
+.archivio summary h2{margin:0}.archivio summary h2::after{content:' ▸';font-size:.7em}.archivio[open] summary h2::after{content:' ▾'}
+.archivio summary small{font-size:.6em;opacity:.7}

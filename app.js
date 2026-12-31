@@ -21,8 +21,9 @@ const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', casuale = n => Array.from(crypto
 
 // Novità: se su questo telefono l'ultima versione usata è più vecchia, un riquadro spiega cosa c'è di nuovo.
 // A ogni aggiornamento con novità da raccontare: aumenta VERSIONE e aggiungi una voce in cima a NOVITA.
-const VERSIONE = 5;
+const VERSIONE = 6;
 const NOVITA = [
+  { v: 6, titolo: 'Archivio dei campi', voci: ['I campi chiusi passano nell’archivio, in fondo alla schermata iniziale, e non stanno più tra le lobby in corso.', 'Per tornare alle tue lobby tocca “‹ Le tue lobby” in alto a sinistra, o il tasto in fondo alla scheda Lobby.', 'L’app riapre da sola l’ultima lobby solo durante il mercato o il campo.'] },
   { v: 5, titolo: 'Squadre segrete durante il mercato', voci: ['Chi gestisce può nascondere le squadre degli altri mentre si fanno, per ogni modalità (asta, turni, budget): si scoprono quando inizia il campo. Si sceglie in Impostazioni, sotto Squadre.'] },
   { v: 4, titolo: 'Nuovi giochi e un’app più chiara', voci: [
     'Sfide testa a testa: ogni giorno i capi si sfidano a coppie, con la loro classifica (da accendere in Impostazioni).',
@@ -142,7 +143,7 @@ async function apri(codice, dove) {
     const cambiata = S.lobby && S.lobby.stato !== l.stato; S.lobby = l;
     if (!l.host && l.admins[S.pid]) scrivi('', { host: S.pid }, true); // lobby create prima dell'host
     if (!ui.vista || cambiata) ui.vista = schede()[0][0];
-    ricorda(codice, dove, l.nome); if (l.stato === 'finito' && l.riassunto) alboLocale.metti({ ...l.riassunto, codice, dove }); for (const x of l.albo || []) alboLocale.metti(x);
+    ricorda(codice, dove, l.nome, l.stato); if (l.stato === 'finito' && l.riassunto) alboLocale.metti({ ...l.riassunto, codice, dove }); for (const x of l.albo || []) alboLocale.metti(x);
     novita(); sincronizza(); iscriviLobby(); disegna();
   }, ko));
   for (const c of COLL) stop.push(A.raccolta(P(c), (r, n) => { if (!S) return; S[c] = r; S.attesa[c] = n; novita(); disegna(); }, ko));
@@ -192,7 +193,7 @@ function completaScambi() {
 function esci() { chiudi(); ui = { vista: 'inizio', sel: [] }; disegna(); }
 // Il colore si fissa all'ingresso, così non cambia quando arrivano altri capi
 const tinta = n => { const [col1, col2] = COLORI[n % COLORI.length]; return { col1, col2 }; };
-const ricorda = (codice, dove, nome) => mem.set([{ codice, dove, nome, uid: A.uid, pid: S.pid }, ...mem.get().filter(x => x.codice !== codice)]);
+const ricorda = (codice, dove, nome, stato) => mem.set([{ codice, dove, nome, stato, uid: A.uid, pid: S.pid }, ...mem.get().filter(x => x.codice !== codice)]);
 const dimentica = codice => mem.set(mem.get().filter(x => x.codice !== codice));
 
 /* ---------- disegno ---------- */
@@ -211,14 +212,22 @@ function ora() {
   if (salto) scrollTo(0, 0);
 }
 
+// Archivio personale: i campi chiusi non stanno tra le lobby in corso
+function archivio(tutte) {
+  // Un campo riaperto torna tra le lobby in corso e lascia l'archivio
+  const fin = tutte.filter(m => m.stato === 'finito'), inCorso = new Set(tutte.filter(m => m.stato !== 'finito').map(m => m.codice)), voci = alboLocale.get().filter(x => !inCorso.has(x.codice));
+  for (const m of fin) if (!voci.some(x => x.codice === m.codice)) voci.push({ nome: m.nome, codice: m.codice, dove: m.dove });
+  if (!voci.length) return '';
+  return `<details class="archivio" ${ui.archivio ? 'open' : ''}><summary data-a="archivioApri"><h2>Archivio dei campi <small>(${voci.length})</small></h2></summary><p class="tenue">I campi chiusi finiscono qui. Riaprendo un campo, torna tra le lobby in corso.</p>${albo(voci, true)}</details>`;
+}
 function inizio() {
-  const mie = mem.get(), cod = new URLSearchParams(location.search).get('l') || '';
+  const tutte = mem.get(), mie = tutte.filter(m => m.stato !== 'finito'), cod = new URLSearchParams(location.search).get('l') || '';
   if (ui.entra) return entra();
   return `<main>${bannerNovita()}<div class="copertina ${notte() ? 'notte' : ''}"><div><h1 aria-label="Fantacampo">${logo(pc.matches ? 250 : 230, true)}</h1>
   <p>Ogni capo compra una squadra di ragazzi. Quello che combinano al campo fa punti.</p><p class="piccolo">Crea una lobby per il tuo campo, poi manda il codice agli altri capi.</p></div>${scena([], notte(), true, pc.matches)}</div>
   ${installa(ios ? 'Su iPhone fallo prima di entrare in una lobby.' : '')}${configRotta ? '<p class="nota male">Il file firebase-config.js non è leggibile, quindi la condivisione è spenta. Deve contenere solo “export default { … }”, senza import.</p>' : ''}
   ${due(`${mie.length ? `<h2>Le tue lobby</h2><ul class="elenco">${mie.map(m => `<li><button class="r" data-a="apri" data-v="${esc(m.codice)}" data-d="${esc(m.dove)}"><span class="c"><b>${esc(m.nome)}</b><small>codice ${esc(m.codice)}${m.dove === 'locale' ? ', solo su questo dispositivo' : ''}</small></span><span>Apri</span></button></li>`).join('')}</ul>` : ''}
-  ${albo(alboLocale.get())}${condivisa ? `<form data-f="cerca"><h2>Entra in una lobby</h2><label>Codice<input id="cod" name="cod" required maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(cod)}"></label>
+  ${archivio(tutte)}${condivisa ? `<form data-f="cerca"><h2>Entra in una lobby</h2><label>Codice<input id="cod" name="cod" required maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(cod)}"></label>
   <p class="tenue">Su iPhone aggiungi prima il sito alla schermata Home ed entra da lì.</p><div class="fila"><button class="pieno">Entra</button></div></form>` : ''}`, `<form data-f="crea"><h2>Crea una lobby</h2>
   ${condivisa ? '' : '<p class="nota">La condivisione tra telefoni si attiva collegando Firebase. Per ora la lobby resta su questo telefono.</p>'}
   <label>Nome del campo<input id="cn" name="nome" required maxlength="40" placeholder="Campo estivo 2027"></label>
@@ -245,7 +254,7 @@ function cornice() {
   const pl = pallini();
   const n = Object.values(S.attesa).reduce((a, b) => a + (b || 0), 0), rete = navigator.onLine;
   const st = A.tipo === 'locale' ? 'solo su questo dispositivo' : n ? `<b>${n} da inviare</b>${rete ? '' : '<br>senza rete'}` : rete ? 'tutto inviato' : '<b>senza rete</b>';
-  return `<header class="testata"><button data-a="esci" aria-label="Torna alle lobby">${logo(48)}<span class="g">Fantacampo</span></button><div class="stato">${esc(S.lobby.nome)}<br>${st}</div></header>
+  return `<header class="testata"><button data-a="esci" aria-label="Torna alle tue lobby">${logo(48)}<span class="titolo"><span class="g">Fantacampo</span><span class="indietro">‹ Le tue lobby</span></span></button><div class="stato">${esc(S.lobby.nome)}<br>${st}</div></header>
   <main>${bannerNovita()}${S.attesa.capi !== undefined && !S.capi.some(c => c.id === S.pid) ? '<p class="nota male">Non fai più parte di questa partita: puoi guardare, ma non segnare.</p>' : ''}${VISTE[ui.vista]()}</main>
   <nav aria-label="Sezioni"><div>${schede().map(([k, t]) => `<button data-a="vai" data-v="${k}" ${k === ui.vista || (k === 'lobby' && ui.vista === 'impostazioni') || (k === 'diario' && ui.vista === 'statistiche') ? 'aria-current="page"' : ''}>${icona(k)}${t}${pl[k] ? `<span class="pallino" aria-label="${pl[k]} da guardare">${pl[k]}</span>` : ''}</button>`).join('')}</div></nav>`;
 }
@@ -269,8 +278,8 @@ function passi() {
   return `<h2>Per partire</h2><ol class="passi">${p.map(([ok, t, v]) => `<li class="${ok ? 'fatto' : ''}"><span class="spunta" aria-hidden="true">${ok ? '✓' : ''}</span><span class="c">${esc(t)}</span>${v ? `<button class="filo" data-a="${v === 'invito' ? 'copialink' : 'vai'}" data-v="${v}">${v === 'invito' ? 'Copia invito' : ok ? 'Rivedi' : 'Vai'}</button>` : ''}</li>`).join('')}
   <li class="${pronti ? 'pronto' : ''}"><span class="spunta" aria-hidden="true"></span><span class="c">${pronti ? 'Tutto pronto: apri il mercato e fate le squadre' : 'Poi apri il mercato e fate le squadre'}</span></li></ol>`;
 }
-function albo(lista) {
-  return lista.length ? `<h2>Albo d’oro</h2><ul class="elenco albo">${lista.map((x, i) => `<li><button class="r" data-a="albo" data-v="${i}" data-l="${esc(JSON.stringify(x))}"><span class="coppa" aria-hidden="true">🏆</span><span class="c"><b>${esc(x.nome)}</b><small>${esc(x.classifica?.[0]?.squadra || '')}${x.classifica?.[0] ? ` (${esc(x.classifica[0].nome)}), ${pti(x.classifica[0].tot)} punti` : ''}${x.fine ? ', ' + esc(new Date(x.fine).getFullYear()) : ''}</small></span><span>Vedi</span></button></li>`).join('')}</ul>` : '';
+function albo(lista, senzaTitolo) {
+  return lista.length ? `${senzaTitolo ? '' : '<h2>Albo d’oro</h2>'}<ul class="elenco albo">${lista.map((x, i) => `<li><button class="r" data-a="albo" data-v="${i}" data-l="${esc(JSON.stringify(x))}"><span class="coppa" aria-hidden="true">🏆</span><span class="c"><b>${esc(x.nome)}</b><small>${esc(x.classifica?.[0]?.squadra || '')}${x.classifica?.[0] ? ` (${esc(x.classifica[0].nome)}), ${pti(x.classifica[0].tot)} punti` : ''}${x.fine ? ', ' + esc(new Date(x.fine).getFullYear()) : ''}</small></span><span>Vedi</span></button></li>`).join('')}</ul>` : '';
 }
 function lobby() {
   const l = S.lobby, s = l.set, ad = admin();
@@ -296,6 +305,7 @@ function lobby() {
   ${albo([...(l.albo || [])].reverse())}
   ${avvisiBox()}
   ${ad ? '<h3>Prossimo campo</h3><p class="tenue">Una lobby nuova con le stesse impostazioni ed eventi, senza squadre.</p><div class="fila"><button data-a="copialobby">Nuova lobby con queste regole</button></div>' : ''}
+  <div class="fila"><button data-a="esci">‹ Torna alle tue lobby</button></div>
   <div class="fila"><button class="filo" data-a="lascia">${A.tipo === 'locale' ? 'Elimina da questo dispositivo' : 'Nascondi da questo dispositivo'}</button></div>${host() && A.tipo === 'condivisa' ? '<h3>Elimina la lobby</h3><p class="tenue">Cancella la partita per tutti i capi, con ragazzi, squadre ed eventi.</p><div class="fila"><button class="rosso" data-a="elimina">Elimina per tutti</button></div>' : ''}`);
 }
 const speciali = () => L.giorniCampo(S.lobby.set).filter(g => L.molt(S, g) !== 1);
@@ -702,6 +712,7 @@ const AZ = {
     if (r && m && !S) apri(m.codice, m.dove);
   },
   guida: () => dialogo(guida(), 'Ho capito', true),
+  archivioApri() { ui.archivio = !ui.archivio; },
   aggiungigiorno() { tieniSpec(); const usati = ui.spec.map(r => r.g), g = L.giorniCampo(S.lobby.set).find(x => !usati.includes(x)); if (g) ui.spec.push({ k: id(), g, m: 2 }); disegna(); },
   togligiorno(v) { tieniSpec(); ui.spec = ui.spec.filter(r => r.k !== v); disegna(); },
   tit(v) { const m = S.lobby.set.titolari; if (ui.tit.includes(v)) { ui.tit = ui.tit.filter(x => x !== v); if (ui.cap === v) ui.cap = null; } else if (ui.tit.length < m) ui.tit.push(v); else return avviso(`Hai già ${m} titolari: togline uno prima.`); disegna(); },
@@ -838,6 +849,8 @@ function promemoria() {
 }
 
 disegna();
+// Si riapre da sola solo l'ultima lobby con il mercato o il campo in corso: lì serve fare in fretta.
+// Le altre si scelgono dalla schermata iniziale.
 const ultima = mem.get()[0];
-if (ultima && !new URLSearchParams(location.search).get('l')) apri(ultima.codice, ultima.dove).catch(e => { esci(); guasto(e); });
+if (ultima && ['mercato', 'campo'].includes(ultima.stato) && !new URLSearchParams(location.search).get('l')) apri(ultima.codice, ultima.dove).catch(e => { esci(); guasto(e); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
